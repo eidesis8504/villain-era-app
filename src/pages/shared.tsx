@@ -13,6 +13,22 @@ import { alarmLbl, hhmm, ruleLbl } from '../lib/todo'
 import { Avatar } from '../ui/kit'
 import { TierBadge } from './TierViews'
 
+// 급여·체중처럼 개체를 골라 기록하는 화면에서 고를 개체가 없을 때
+export function NoKept({ any }: { any: boolean }) {
+  const nav = useNavigate()
+  return (
+    <div className="page">
+      <div className="empty-card">
+        <b>{any ? '사육 중인 개체가 없어요' : '아직 등록한 개체가 없어요'}</b>
+        <span className="hint">개체를 등록하면 여기에서 바로 기록할 수 있어요</span>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => nav('/animals/new')}>
+          개체 등록
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function todoRow(t: Todo, day: string, checks: Check[], T: string) {
   const on = checks.some((c) => c.todo_id === t.id && c.day === day)
   return {

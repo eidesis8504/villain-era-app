@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate, useNavigationType } from 'react-router'
 import { ChevronLeft } from 'lucide-react'
 import { useViewport } from './layout'
@@ -75,6 +75,13 @@ export function Screen({
   const showHeader = !hideHeader && !!(title || right)
   // 뒤로 가기가 없는 화면(탭의 첫 화면)은 왼쪽에 큰 제목을 둔다
   const root = !back
+  // 브라우저 탭과 화면 읽기 기능이 어느 화면인지 알 수 있게 한다
+  useEffect(() => {
+    document.title = title ? `${title} · VILLAIN ERA` : 'VILLAIN ERA'
+    return () => {
+      document.title = 'VILLAIN ERA'
+    }
+  }, [title])
   return (
     <>
       {showHeader && (

@@ -8,7 +8,7 @@ import { gap, yd } from '../lib/date'
 import { fd, fw, nm, sexMark } from '../lib/format'
 import { ErrorBox, Spinner } from '../ui/kit'
 import { FeedStrip } from './FeedStrip'
-import { AnimalThumb } from './shared'
+import { AnimalThumb, NoKept } from './shared'
 import { WeightSheet } from './sheets'
 
 export function WeightPage() {
@@ -181,7 +181,7 @@ export function WeightAllPage() {
       ) : k.loading ? (
         <Spinner center />
       ) : !items.length ? (
-        <div className="empty">등록된 개체가 없어요</div>
+        <NoKept any={k.animals.length > 0} />
       ) : (
         <div className="page">
           {due.length > 0 && (

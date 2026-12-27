@@ -6,7 +6,7 @@ import { useUI } from '../app/ui'
 import { useToday } from '../app/useToday'
 import { useKeeper, useRefresh, type Animal, type Breeder, type Clutch, type Keeper } from '../data/keeper'
 import { useEggChecks, useMatings } from '../data/breeding'
-import { breedTimeline, EGG_STATUS_LABEL, gravidOpen, hatchNote, incubationRange } from '../lib/breeding'
+import { breedTimeline, EGG_STATUS_LABEL, gravidOpen, hatchNote, hatchShort, incubationRange } from '../lib/breeding'
 import { gap, today, yd } from '../lib/date'
 import { dateErr } from '../lib/dateErr'
 import { nm, sexMark } from '../lib/format'
@@ -77,9 +77,9 @@ function BreederSheet({ k, female, onClose }: { k: Keeper; female?: Animal; onCl
           </Field>
         </div>
         {pi && <PairCard pi={pi} showCommon={false} />}
-        {(bl || (tried && !f)) && <div className="err">{bl ? `근친 페어링 차단 — COI ${pi!.txt}` : '암컷을 선택해 주세요'}</div>}
+        {(bl || (tried && !f)) && <div className="err" role="alert">{bl ? `근친 페어링 차단 — COI ${pi!.txt}` : '암컷을 선택해 주세요'}</div>}
         <button type="button" data-test="breeder-save" className={`btn btn-primary${bl ? ' off' : ''}`} onClick={save} disabled={busy}>
-          {busy ? '저장 중…' : female ? '저장' : '산란 암컷 등록'}
+          {busy ? '저장 중…' : '저장'}
         </button>
       </div>
     </Sheet>
@@ -196,9 +196,9 @@ function ClutchSheet({ k, damId, onClose }: { k: Keeper; damId: string; onClose:
             )}
           </>
         )}
-        {(err || rangeErr) && <div className="err">{err || rangeErr}</div>}
+        {(err || rangeErr) && <div className="err" role="alert">{err || rangeErr}</div>}
         <button type="button" data-test="clutch-save" className={`btn btn-primary${bl || dErr ? ' off' : ''}`} onClick={save} disabled={busy}>
-          {bl ? '차단됨 — 등록 불가' : busy ? '저장 중…' : `${n}차 산란 등록`}
+          {bl ? '차단됨 — 등록 불가' : busy ? '저장 중…' : '저장'}
         </button>
       </div>
     </Sheet>
@@ -272,7 +272,7 @@ function HatchSheet({ k, clutch, onClose }: { k: Keeper; clutch: Clutch; onClose
             </span>
           </div>
         )}
-        {(over || (tried && hatched + dead === 0)) && <div className="err">{over ? '인큐 중인 알보다 많아요' : '부화 또는 폐사 수를 입력해 주세요'}</div>}
+        {(over || (tried && hatched + dead === 0)) && <div className="err" role="alert">{over ? '인큐 중인 알보다 많아요' : '부화 또는 폐사 수를 입력해 주세요'}</div>}
         <button type="button" data-test="hatch-save" className="btn btn-primary" onClick={save} disabled={busy}>
           {busy ? '저장 중…' : '저장'}
         </button>
@@ -293,8 +293,8 @@ export function ClutchPage() {
   const now = (b: Breeder, cs: Clutch[]) => {
     const inc = sum(cs, k.incub)
     if (inc) {
-      const next = cs.filter((c) => k.incub(c) && c.expected_from).map((c) => c.expected_from!).sort()[0]
-      return { v: `인큐 ${inc}`, sub: next ? `부화 ${dDay(gap(T, next))}` : '' }
+      const next = cs.filter((c) => k.incub(c) && c.expected_from).sort((x, y) => (x.expected_from! < y.expected_from! ? -1 : 1))[0]
+      return { v: `인큐 ${inc}`, sub: next ? hatchShort(next.expected_from!, next.expected_to, T) : '' }
     }
     if (gravidOpen(b, k.clutches) && b.lay_expected_on) return { v: dDay(gap(T, b.lay_expected_on)), sub: '산란 예정' }
     return null
@@ -425,16 +425,17 @@ export function ClutchFemalePage() {
   const STEPS = ['메이팅', '그라비드', '산란', '인큐', '부화']
 
   const layIn = gravid && b?.lay_expected_on ? gap(T, b.lay_expected_on) : null
+  // 앞 차수 알이 인큐 중이어도 다음 산란 예정이 있으면 그것부터 알린다 (아래 단계 막대는 그대로 '인큐')
   const now =
-    stage === 3
-      ? '알을 인큐베이팅하고 있어요'
-      : layIn !== null
-        ? layIn > 0
-          ? `산란까지 ${layIn}일 남았어요`
-          : layIn === 0
-            ? '오늘이 산란 예정일이에요'
-            : `산란 예정일이 ${-layIn}일 지났어요`
-        : ['메이팅을 했어요', '그라비드를 확인했어요', '', '', '부화까지 마쳤어요'][stage] || '아직 시작하지 않았어요'
+    layIn !== null
+      ? layIn > 0
+        ? `산란까지 ${layIn}일 남았어요`
+        : layIn === 0
+          ? '오늘이 산란 예정일이에요'
+          : `산란 예정일이 ${-layIn}일 지났어요`
+      : stage === 3
+        ? '알을 인큐베이팅하고 있어요'
+        : ['메이팅을 했어요', '그라비드를 확인했어요', '', '', '부화까지 마쳤어요'][stage] || (latest ? `${latest.seq}차 산란이 끝났어요` : '아직 시작하지 않았어요')
 
   return (
     <Screen title={`산란 · ${nm(f)}`} back="/clutch">
@@ -443,7 +444,7 @@ export function ClutchFemalePage() {
           <div className={`h-title${layIn !== null && layIn <= 0 ? ' warn' : ''}`}>{now}</div>
           {layIn !== null && (
             <div className="meta">
-              {yd(b!.lay_expected_on)} 예정 · 산란통을 준비해 주세요
+              산란 예정 {yd(b!.lay_expected_on)} · 산란통을 준비해 주세요
             </div>
           )}
           <ol className="stages" aria-label="번식 단계">

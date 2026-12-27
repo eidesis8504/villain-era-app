@@ -8,6 +8,10 @@ const by = (s: Sort) => sortAnimals(list, s, (id) => fed[id] ?? null).map((a) =>
 
 describe('sortAnimals', () => {
   it('이름순: 이름 없는 개체는 맨 뒤', () => expect(by('name')).toEqual(['1', '4', '3', '2']))
+  it('이름순: 번호가 붙은 이름은 수의 크기대로', () => {
+    const n = ['애기10', '애기2', '애기1'].map((x) => A(x, x, ''))
+    expect(sortAnimals(n, 'name', () => null).map((a) => a.name)).toEqual(['애기1', '애기2', '애기10'])
+  })
   it('최근 등록순', () => expect(by('new')).toEqual(['2', '3', '4', '1']))
   it('급여 오래된 순: 기록이 없는 개체가 맨 앞', () => expect(by('fed')).toEqual(['2', '4', '1', '3']))
   it('원래 목록은 그대로 둔다', () => {

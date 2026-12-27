@@ -201,6 +201,8 @@ export function PostPage() {
     // 보내는 동안 이어 쓴 글은 지우지 않는다
     setComment((s) => (s.trim() === t ? '' : s))
     await refresh('comments', 'post', 'posts')
+    // 새 댓글은 화면 아래쪽에 달려 바로 보이지 않을 수 있다
+    ui.toast(qa ? '답변을 등록했어요' : '댓글을 등록했어요')
   }
 
   const delComment = async (cid: string) => {
@@ -390,6 +392,7 @@ export function PostPage() {
                           {adoptAsk === c.id ? '한 번 더 누르면 채택돼요' : '이 답변 채택'}
                         </button>
                       )}
+                      {adoptAsk === c.id && <div className="hint">채택하면 바꿀 수 없어요</div>}
                     </div>
                     {(c.author_id !== uid || !c.adopted) && (
                       <button

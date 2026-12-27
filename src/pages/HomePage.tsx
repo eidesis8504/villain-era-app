@@ -12,7 +12,7 @@ import { useChecks, useKeeper, useTodos, type Animal } from '../data/keeper'
 import { gap, yd } from '../lib/date'
 import { REFUSE_ALERT } from '../lib/feeding'
 import { nm, sexMark } from '../lib/format'
-import { dayLabel, dDay, feedReason, homeSummary } from '../lib/home'
+import { dayLabel, dDay, feedReason, homeHeadline, homeSummary } from '../lib/home'
 import { noticeSeen, seeNotice } from '../lib/notice'
 import { todosOn } from '../lib/todo'
 import { Avatar, ErrorBox, Spinner } from '../ui/kit'
@@ -22,6 +22,7 @@ import { SurveyCard } from './SurveyCard'
 
 // 한 번에 보여 줄 챙길 아이 수. 나머지는 '더 보기'로 급여 화면에서 본다
 const CARE_MAX = 4
+const LAY_MAX = 5
 
 // 홈: 오늘 요약(큰 제목) → 오늘 챙길 아이들 → 할 일 → 사육 관리 → 커뮤니티 인기글
 export default function HomePage() {
@@ -95,9 +96,8 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* 알림 줄은 한 번에 하나만: 먼저 나온 것 하나만 보인다 */}
+        {/* 알림 줄은 한 번에 하나만: 먼저 나온 것 하나만 보인다. 읽거나 답하면 사라지는 것부터 둔다 */}
         <div className="span-all one-note">
-          {ready && <InstallHint hasRecords={k.animals.length > 0} />}
           {notice && !noticeSeen(notice.id) && (
             <button
               type="button"
@@ -114,6 +114,7 @@ export default function HomePage() {
             </button>
           )}
           <SurveyCard />
+          {ready && <InstallHint hasRecords={k.animals.length > 0} />}
         </div>
 
         <div>
@@ -128,7 +129,7 @@ export default function HomePage() {
                 </button>
               </>
             ) : (
-              showTodos && <h1 className="h-display">{homeSummary(ready ? care : 0, rows.length, done)}</h1>
+              showTodos && <h1 className="h-display">{ready ? homeSummary(care, rows.length, done) : homeHeadline(rows.length, done)}</h1>
             )}
           </div>
           {error && <ErrorBox error={error} onRetry={retry} />}
@@ -143,11 +144,11 @@ export default function HomePage() {
                     <button type="button" className="care-main" data-test={s.refuseStreak >= REFUSE_ALERT ? 'feed-refuse' : 'feed-attention'} onClick={() => nav(`/animals/${x.id}`)}>
                       <AnimalThumb path={x.photo_path} mark={sexMark(x.sex)} size={52} radius={12} />
                       <span className="grow">
-                        <span className="row-t ellipsis">{nm(x)}</span>
+                        <span className="row-t ellipsis">{x.name ? nm(x) : x.code}</span>
                         <span className="meta warn">{feedReason(s)}</span>
                       </span>
                     </button>
-                    <button type="button" className="btn btn-outline btn-xs" aria-label={`${nm(x)} 급여 기록`} onClick={() => setFeedFor(x)}>
+                    <button type="button" className="btn btn-outline btn-xs" aria-label={`${x.name ? nm(x) : x.code} 급여 기록`} onClick={() => setFeedFor(x)}>
                       급여 기록
                     </button>
                   </div>
@@ -157,24 +158,29 @@ export default function HomePage() {
                     급여할 아이 {hidden}마리 더 보기 <ChevronRight size={18} className="chev" />
                   </button>
                 )}
-                {layDue.slice(0, 5).map((b) => {
+                {layDue.slice(0, LAY_MAX).map((b) => {
                   const x = k.A(b.female_id)
                   return (
                     <button type="button" key={b.female_id} className="row" data-test="lay-due" onClick={() => nav(`/clutch/${b.female_id}`)}>
                       <AnimalThumb path={x?.photo_path ?? null} mark={sexMark('F')} size={52} radius={12} />
                       <span className="grow">
-                        <span className="row-t ellipsis">{nm(x)}</span>
+                        <span className="row-t ellipsis">{x && !x.name ? x.code : nm(x)}</span>
                         <span className="meta">산란 예정 {yd(b.lay_expected_on).slice(3)} · 산란통 준비</span>
                       </span>
                       <span className="tag warn">{dDay(gap(T, b.lay_expected_on!))}</span>
                     </button>
                   )
                 })}
+                {layDue.length > LAY_MAX && (
+                  <button type="button" className="row more" onClick={() => nav('/clutch')}>
+                    산란 예정 {layDue.length - LAY_MAX}마리 더 보기 <ChevronRight size={18} className="chev" />
+                  </button>
+                )}
               </div>
             </section>
           )}
 
-          {!noAnimals && showTodos && (
+          {showTodos && (!noAnimals || rows.length > 0) && (
             <section className="sec">
               <div className="sec-h">
                 <h2 className="h-title">

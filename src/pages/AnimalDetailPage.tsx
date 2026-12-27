@@ -251,6 +251,7 @@ function AnimalDetail({ id }: { id: string }) {
   const extraFailed = extra.filter((q) => q.error && q.data === undefined)
   const extraLoading = extra.some((q) => q.data === undefined && !q.error)
   const sent = (transfersQ.data ?? []).filter((t) => t.animal_id === a.id && t.owner_id === a.owner_id)
+  const evs = feed(k, a, sent, myLogs, myVisits, matingsQ.data ?? [])
   const open = openTransfer(sent)
   const pending = open?.t
   const claimed = sent.find((t) => t.claimed_at)
@@ -464,7 +465,14 @@ function AnimalDetail({ id }: { id: string }) {
           ) : (
             extraLoading && <div className="hint">기록을 불러오는 중…</div>
           )}
-          <Timeline evs={feed(k, a, sent, myLogs, myVisits, matingsQ.data ?? [])} />
+          {evs.length > 0 ? (
+            <Timeline evs={evs} />
+          ) : (
+            !extraLoading &&
+            !extraFailed.length && (
+              <div className="card card-pad hint">아직 기록이 없어요{a.status === 'keeping' && ' · 급여나 체중을 기록하면 여기에 모여요'}</div>
+            )
+          )}
         </section>
       </div>
       {sheet === 'weight' && <WeightSheet k={k} animal={a} onClose={() => setSheet(null)} />}

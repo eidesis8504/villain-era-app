@@ -449,7 +449,7 @@ svg.lucide {
 }
 .btn-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
 }
 .err {
@@ -547,6 +547,10 @@ select.input {
 .btn-plain {
   background: var(--ctl);
   color: var(--ink);
+}
+/* 내가 누른 좋아요 */
+.btn-outline.blue {
+  color: var(--blue);
 }
 .btn-danger {
   background: var(--ctl);
@@ -701,7 +705,7 @@ select.input {
   width: 50px;
   height: 30px;
   border-radius: 15px;
-  background: var(--off);
+  background: var(--gray-mid);
   position: relative;
   cursor: pointer;
   flex: none;
@@ -937,7 +941,12 @@ select.input {
   line-height: 23px;
   font-weight: 500;
 }
+/* 이름표는 줄이 바뀌지 않고, 오른쪽 말이 대신 줄을 바꾼다 */
+.row-t.keep {
+  flex: 1 0 auto;
+}
 .row-v {
+  min-width: 0;
   font-size: 14px;
   line-height: 20px;
   color: var(--muted);
@@ -1155,7 +1164,7 @@ select.input {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 2px #b5b1a7;
+  box-shadow: inset 0 0 0 2px var(--gray-mid);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1318,8 +1327,11 @@ select.input {
   display: block;
   width: 100%;
   height: auto;
-  max-height: min(140vw, 640px);
+  max-height: min(140vw, 640px, 60svh);
   object-fit: contain;
+}
+.frame.desk .hero.photo img {
+  max-height: 640px;
 }
 /* 숫자 세 개: 이름 · 값 · 덧말이 줄을 맞춘다 */
 .specs {
@@ -1570,6 +1582,14 @@ select.input {
   justify-content: space-between;
   align-items: center;
   margin-right: -10px;
+}
+/* 이름이 길어도 닫기 버튼은 밀려나지 않는다 */
+.sheet-head > .h-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sheet-head > .icon-btn {
+  flex: none;
 }
 .desk .sheet,
 .sheet.desk {
@@ -2356,6 +2376,8 @@ details[open] > summary::after {
 }
 .frame.desk .chat-compose {
   padding: 12px 18px 16px;
+  border-top: 0;
+  border-radius: var(--r-l) var(--r-l) 0 0;
 }
 textarea.chat-input {
   flex: 1;
@@ -2524,6 +2546,9 @@ textarea.chat-input {
 .one-note > * ~ * {
   display: none;
 }
+.home > div > .err-box {
+  margin: 16px 0;
+}
 .home-head {
   padding: 20px 0 4px;
 }
@@ -2573,6 +2598,9 @@ textarea.chat-input {
 }
 .lnk.blue {
   color: var(--blue);
+}
+.lnk.warn {
+  color: var(--warn);
 }
 .care {
   cursor: default;
@@ -2650,7 +2678,11 @@ textarea.chat-input {
   font-size: 14px;
   color: var(--muted);
 }
+.sortbar > .grow {
+  flex: 1 0 auto;
+}
 .sortbar select {
+  min-width: 0;
   height: 44px;
   max-width: 44%;
   padding: 0 18px 0 0;
@@ -3315,4 +3347,43 @@ label:has(> input[type='file']:focus-visible) {
   font-size: 13px;
   font-weight: 700;
   text-align: center;
+}
+.consult-h > b {
+  flex: none;
+}
+.consult-h > .meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+/* 화면을 크게 확대해 폭이 아주 좁을 때: 제목이 잘리지 않고 고르는 칸이 겹치지 않게 한다 */
+@media (max-width: 310px) {
+  .hdr {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .seg {
+    flex-wrap: wrap;
+  }
+  .seg-item {
+    flex: 1 0 auto;
+    padding: 0 8px;
+  }
+}
+
+/* 고대비 모드: 바탕색과 그림자가 사라지므로 버튼과 고른 표시를 선과 시스템 색으로 그린다 */
+@media (forced-colors: active) {
+  :is(.btn, .chip, .seg, .check, .input):not(:focus-visible) {
+    outline: 1px solid ButtonBorder;
+    outline-offset: -1px;
+  }
+  :is(.chip, .seg-item, .check).on {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .toggle,
+  .strip {
+    forced-color-adjust: none;
+  }
 }

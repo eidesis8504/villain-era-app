@@ -45,6 +45,15 @@ export function hatchNote(from: string | null, to: string | null, today: string)
   return late > 0 ? ` (예정일 ${late}일 지남)` : ' (예정 범위 안)'
 }
 
+// 산란 목록에 짧게 적는 부화 예정. 예정 기간 안이면 늦은 것으로 적지 않는다
+export function hatchShort(from: string, to: string | null, today: string) {
+  const d = gap(today, from)
+  if (d > 0) return `부화 D-${d}`
+  if (d === 0) return '부화 오늘부터'
+  const late = gap(to ?? from, today)
+  return late > 0 ? `부화 ${late}일 지남` : '부화 예정 기간'
+}
+
 // 그라비드 확인 뒤 아직 산란하지 않았는지. 산란하면 그 기록은 끝난 것이다 (서버의 산란 예정 알림과 같은 기준)
 export function gravidOpen(b: { female_id: string; gravid_on: string | null } | null | undefined, clutches: { dam_id: string; laid_on: string }[]) {
   const g = b?.gravid_on

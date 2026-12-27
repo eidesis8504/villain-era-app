@@ -112,7 +112,7 @@ export function ResumeView({ r, today, photoUrl }: { r: Resume; today: string; p
             <li key={t}>{t}</li>
           ))}
         </ul>
-        <a className="lnk" href={WIMS_URL} target="_blank" rel="noreferrer">
+        <a className="lnk blue" href={WIMS_URL} target="_blank" rel="noreferrer">
           야생동물종합관리시스템 열기
         </a>
         <p>이 링크를 만든 날 {yd(r.shared_at)}</p>

@@ -14,7 +14,7 @@ import { errMsg, supabase } from '../lib/supabase'
 import { Chips, ErrorBox, Field, Seg, Spinner } from '../ui/kit'
 import { FeedingSheet } from './FeedingSheet'
 import { FeedMark, FeedStrip } from './FeedStrip'
-import { AnimalThumb } from './shared'
+import { AnimalThumb, NoKept } from './shared'
 
 export function feedLine(s: { daysSince: number | null; refuseStreak: number; last: Feeding | null }) {
   if (!s.last) return '급여 기록 없음'
@@ -114,6 +114,7 @@ export function FeedingBulkPage() {
 
   if (k.error) return <Screen title="한꺼번에 급여 기록" back="/"><ErrorBox error={k.error} onRetry={k.retry} /></Screen>
   if (k.loading) return <Screen title="한꺼번에 급여 기록" back="/"><Spinner center /></Screen>
+  if (!owned.length) return <Screen title="한꺼번에 급여 기록" back="/"><NoKept any={k.animals.length > 0} /></Screen>
 
   const toggle = (id: string) =>
     setSel((s) => {
@@ -122,7 +123,7 @@ export function FeedingBulkPage() {
       else n.add(id)
       return n
     })
-  const allOn = owned.length > 0 && sel.size === owned.length
+  const allOn = sel.size === owned.length
 
   const save = async () => {
     if (!sel.size || saving.current) return
@@ -208,7 +209,7 @@ export function FeedingBulkPage() {
               {allOn ? '선택 해제' : `${owned.length}마리 모두 선택`}
             </button>
           </div>
-          {owned.length > 0 ? rows(need.length ? need : rest) : <div className="empty">사육 중인 개체가 없어요</div>}
+          {rows(need.length ? need : rest)}
         </section>
         {need.length > 0 && rest.length > 0 && (
           <section className="sec">

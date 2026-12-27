@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { breedTimeline, gravidOpen, hatchDday, hatchNote, incubationRange, layExpected, type EggCheck, type Mating } from './breeding'
+import { breedTimeline, gravidOpen, hatchDday, hatchNote, hatchShort, incubationRange, layExpected, type EggCheck, type Mating } from './breeding'
 
 describe('incubationRange', () => {
   it('크레스티드게코 23°C는 65~90일', () => {
@@ -37,6 +37,17 @@ describe('hatchNote', () => {
     expect(hatchNote('2026-11-26', '2026-12-10', '2026-12-10')).toBe(' (예정 범위 안)')
     expect(hatchNote('2026-11-26', '2026-12-10', '2026-12-27')).toBe(' (예정일 17일 지남)')
     expect(hatchNote('2026-11-26', null, '2026-11-28')).toBe(' (예정일 2일 지남)')
+  })
+})
+
+describe('hatchShort', () => {
+  it('예정 기간 안이면 지났다고 하지 않는다', () => {
+    expect(hatchShort('2026-11-26', '2026-12-10', '2026-11-19')).toBe('부화 D-7')
+    expect(hatchShort('2026-11-26', '2026-12-10', '2026-11-26')).toBe('부화 오늘부터')
+    expect(hatchShort('2026-11-26', '2026-12-10', '2026-11-29')).toBe('부화 예정 기간')
+    expect(hatchShort('2026-11-26', '2026-12-10', '2026-12-10')).toBe('부화 예정 기간')
+    expect(hatchShort('2026-11-26', '2026-12-10', '2026-12-13')).toBe('부화 3일 지남')
+    expect(hatchShort('2026-11-26', null, '2026-11-28')).toBe('부화 2일 지남')
   })
 })
 

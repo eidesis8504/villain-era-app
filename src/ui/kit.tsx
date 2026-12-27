@@ -107,7 +107,7 @@ export function Stepper({
       <button type="button" onClick={onDec} aria-label="줄이기">
         <Minus size={18} />
       </button>
-      <div className="val">{value}</div>
+      <output className="val">{value}</output>
       <button type="button" onClick={onInc} aria-label="늘리기">
         <Plus size={18} />
       </button>
@@ -149,7 +149,7 @@ export function Field({
   )
   if (!one) {
     return (
-      <div role="group" aria-labelledby={id}>
+      <div role="group" aria-labelledby={id} aria-describedby={error ? `${id}-e` : undefined}>
         <div className="label" id={id}>
           {text}
         </div>
@@ -263,6 +263,11 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   // 무언가 적었으면 창 밖을 건드리거나 뒤로 가도 바로 닫지 않고 한 번 묻는다 (X 버튼은 바로 닫는다)
   const typed = useRef(false)
   const [ask, setAsk] = useState(false)
+  // 묻기를 닫으면 쓰던 칸으로 돌아간다
+  const field = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!ask) field.current?.focus({ preventScroll: true })
+  }, [ask])
   const tryClose = () => {
     if (ask) setAsk(false)
     else if (typed.current) setAsk(true)
@@ -319,6 +324,9 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         data-test="sheet"
         onInput={() => {
           typed.current = true
+        }}
+        onFocus={(e) => {
+          if (!e.target.closest('.sheet-ask')) field.current = e.target
         }}
       >
         <div className="sheet-handle" />

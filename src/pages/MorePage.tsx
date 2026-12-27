@@ -239,7 +239,7 @@ export default function MorePage() {
   const row = (id: string, label: string, sub: string, to: () => void, icon?: ReactNode, warn = false) => (
     <button type="button" key={id} className="row" data-test={`more-${id}`} onClick={to}>
       {icon && <span className={`row-ic${warn ? ' warn' : ''}`}>{icon}</span>}
-      <span className={`row-t grow${warn ? ' warn' : ''}`}>{label}</span>
+      <span className={`row-t keep${warn ? ' warn' : ''}`}>{label}</span>
       {sub && <span className="row-v">{sub}</span>}
       <ChevronRight size={18} className="chev" />
     </button>

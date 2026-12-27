@@ -94,6 +94,7 @@ export default function TransferClaimPage() {
           <div className="send">
             <input
               className={`input code${shownErr ? ' bad' : ''}`}
+              aria-invalid={!!shownErr}
               value={code}
               maxLength={9}
               onChange={(e) => {

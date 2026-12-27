@@ -103,7 +103,8 @@ function Gate({ children }: { children: ReactNode }) {
 export function Root() {
   const [splash, setSplash] = useState(() => {
     try {
-      return !sessionStorage.getItem(SPLASH_KEY)
+      // 기기에서 '동작 줄이기'를 켰으면 영상을 보여 주지 않는다
+      return !sessionStorage.getItem(SPLASH_KEY) && !matchMedia('(prefers-reduced-motion: reduce)').matches
     } catch {
       return false
     }

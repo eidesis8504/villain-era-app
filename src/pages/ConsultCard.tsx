@@ -13,7 +13,7 @@ const moreOf = (d: Omit<HealthAttach, 'photos'>) => {
 export function HealthCardView({ data, photoUrls = [] }: { data: Omit<HealthAttach, 'photos'>; photoUrls?: string[] }) {
   return (
     <div className="card card-pad stack" data-test="consult-card">
-      <div className="sec-h">
+      <div className="sec-h consult-h">
         <b>상담 카드</b>
         <span className="meta">{data.label}</span>
       </div>

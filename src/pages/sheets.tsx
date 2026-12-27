@@ -127,7 +127,7 @@ export function WeightSheet({
           <b className={neg ? 'warn' : ''}>{df === null ? '—' : fd(df)}</b>
         </div>
         {(clash || (tried && !ok)) && (
-          <div className="err">
+          <div className="err" role="alert">
             {clash ? `${yd(date)}에 이미 측정 기록이 있어요 — 날짜를 확인해 주세요` : `0 ~ ${mx.toLocaleString()} g 사이 숫자를 입력해 주세요`}
           </div>
         )}

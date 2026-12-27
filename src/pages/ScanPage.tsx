@@ -175,6 +175,7 @@ export default function ScanPage() {
           <div className="send">
             <input
               className={`input code${err ? ' bad' : ''}`}
+              aria-invalid={!!err}
               value={manual}
               onChange={(e) => {
                 setManual(e.target.value)

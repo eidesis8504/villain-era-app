@@ -49,8 +49,8 @@ export function TierPage() {
           <div className="section-title" style={{ marginBottom: 8 }}>
             점수 내역
           </div>
-          {q.isLoading && <Spinner center />}
-          {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
+          {q.isPending && <Spinner center />}
+          {q.error && !q.data && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
           {q.data && <TierParts parts={q.data.parts} />}
         </div>
 

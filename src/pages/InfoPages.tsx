@@ -16,6 +16,7 @@ function NoticeSheet({ onClose }: { onClose: () => void }) {
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async () => {
+    if (busy) return
     if (title.trim().length < 2) return ui.toast('제목을 2자 이상 입력해 주세요', 'warn')
     setBusy(true)
     const { error } = await supabase.from('notices').insert({ title: title.trim(), body: body.trim() })
@@ -28,8 +29,8 @@ function NoticeSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="공지 작성" onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <input className="input" style={{ fontWeight: 600 }} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="공지 제목" />
-        <textarea className="input" style={{ height: 160, fontSize: 15 }} value={body} maxLength={5000} onChange={(e) => setBody(e.target.value)} placeholder="공지 내용" />
+        <input className="input" aria-label="공지 제목" style={{ fontWeight: 600 }} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="공지 제목" />
+        <textarea className="input" aria-label="공지 내용" style={{ height: 160, fontSize: 15 }} value={body} maxLength={5000} onChange={(e) => setBody(e.target.value)} placeholder="공지 내용" />
         <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>
           {busy ? '등록 중…' : '공지 등록'}
         </button>
@@ -58,8 +59,8 @@ export function NoticesPage() {
   return (
     <Screen title="공지사항" back="/more" right={isAdmin ? { label: '+ 작성', onClick: () => setSheet(true) } : undefined}>
       <div className="page" style={{ gap: 10 }}>
-        {q.isLoading && <Spinner center />}
-        {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
+        {q.isPending && <Spinner center />}
+        {q.error && !q.data && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
         {q.data && !q.data.length && <div className="empty">아직 공지가 없어요</div>}
         {(q.data ?? []).map((n) => (
           <div key={n.id} className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -68,7 +69,12 @@ export function NoticesPage() {
                 {yd(isoDay(n.created_at))}
               </span>
               {isAdmin && (
-                <button type="button" onClick={() => del(n.id)} style={{ fontSize: 12, fontWeight: 600, color: 'var(--warn)' }}>
+                // 글자는 작게 두고 누르는 자리만 넓힌다
+                <button
+                  type="button"
+                  onClick={() => del(n.id)}
+                  style={{ fontSize: 12, fontWeight: 600, color: 'var(--warn)', padding: '14px 12px', margin: '-14px -12px' }}
+                >
                   {cfm === n.id ? '한 번 더 누르면 삭제' : '삭제'}
                 </button>
               )}
@@ -88,24 +94,30 @@ export function AlertsPage() {
   const { uid } = useAuth()
   const refresh = useRefresh()
   const q = useNotifications()
-  const marked = useRef(false)
+  const marked = useRef(0)
 
-  // 알림 화면을 열면 모두 읽음 처리 (프로토타입과 동일)
+  // 알림 화면에 보인 알림은 모두 읽음 처리한다. 열어 둔 동안 새로 온 것도, 실패했으면 다음에 다시 읽을 때 한 번 더
+  const top = q.data?.find((n) => !n.read_at)?.id ?? 0
   useEffect(() => {
-    if (marked.current || !q.data?.some((n) => !n.read_at)) return
-    marked.current = true
+    if (top <= marked.current) return
+    marked.current = top
     supabase
       .from('notifications')
       .update({ read_at: new Date().toISOString() })
       .eq('user_id', uid!)
       .is('read_at', null)
-      .then(() => refresh('notifications'))
-  }, [q.data, uid, refresh])
+      .lte('id', top)
+      .then(({ error }) => {
+        if (error) marked.current = 0
+        else void refresh('notifications')
+      })
+  }, [top, q.dataUpdatedAt, uid, refresh])
 
   return (
     <Screen title="알림" back="/">
       <div className="page" style={{ gap: 8 }}>
-        {q.isLoading && <Spinner center />}
+        {q.isPending && <Spinner center />}
+        {q.error && !q.data && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
         {q.data && !q.data.length && <div className="empty">아직 알림이 없어요</div>}
         {(q.data ?? []).map((n) => (
           <div

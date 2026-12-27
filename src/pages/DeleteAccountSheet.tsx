@@ -1,16 +1,18 @@
 // 계정과 기록 삭제 확인 시트: '삭제'를 입력해야 버튼이 켜진다
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { useMe } from '../app/auth'
 import { useUI } from '../app/ui'
 import { deleteMyAccount } from '../lib/account'
 import { errMsg } from '../lib/supabase'
-import { Sheet } from '../ui/kit'
+import { Field, Sheet } from '../ui/kit'
 
 const WORD = '삭제'
 
 export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
   const { uid } = useMe()
   const ui = useUI()
+  const nav = useNavigate()
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const ok = typed.trim() === WORD
@@ -20,6 +22,8 @@ export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
     setBusy(true)
     try {
       await deleteMyAccount(uid)
+      // 다시 시작하면 보던 화면이 아니라 홈에서 시작하게
+      nav('/', { replace: true })
       ui.toast('계정과 기록을 모두 삭제했어요')
     } catch (e) {
       setBusy(false)
@@ -40,8 +44,7 @@ export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
             <li>분양 코드·알림·의견</li>
           </ul>
         </div>
-        <div>
-          <div className="label">확인을 위해 ‘{WORD}’를 입력해 주세요</div>
+        <Field label={`확인을 위해 ‘${WORD}’를 입력해 주세요`}>
           <input
             data-test="delete-confirm-input"
             className="input"
@@ -50,7 +53,7 @@ export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
             placeholder={WORD}
             disabled={busy}
           />
-        </div>
+        </Field>
         <button
           type="button"
           data-test="delete-account"

@@ -40,6 +40,9 @@ export function isUnread(r: ChatRoom, me: string, asOperator = false): boolean {
   return last > Date.parse(r.user_a === me ? r.a_read_at : r.b_read_at)
 }
 
+// 답하지 않은 문의: 마지막 글을 회원이 썼다 (운영자가 읽기만 해서는 사라지지 않는다)
+export const needsReply = (r: ChatRoom) => r.kind === 'support' && r.last_sender === r.user_a
+
 export const unreadCount = (rooms: ChatRoom[], me: string) => rooms.filter((r) => r.kind === 'dm' && isUnread(r, me)).length
 
 export const previewText = (r: ChatRoom) => r.last_message || '대화를 시작해 보세요'
@@ -48,6 +51,9 @@ export const canSend = (body: string) => {
   const t = body.trim()
   return t.length > 0 && t.length <= CHAT_MAX
 }
+
+// 보내는 동안 이어 쓴 글은 남기고, 보낸 글만 입력 칸에서 뺀다
+export const restAfter = (now: string, sent: string) => (now.startsWith(sent) ? now.slice(sent.length).trimStart() : now)
 
 export type Seg = { t: 'text'; v: string } | { t: 'link'; v: string; path: string | null }
 
@@ -100,6 +106,19 @@ export function mergeMessage(list: ChatMessage[] | undefined, m: ChatMessage): C
   if (list.some((x) => x.id === m.id)) return list
   const next = [...list, m]
   return m.id > list[list.length - 1]?.id ? next : next.sort((a, b) => a.id - b.id)
+}
+
+// 한 번에 읽는 메시지 수
+export const MESSAGE_PAGE = 200
+
+// 다시 읽은 최근 메시지(page)를 보던 목록에 합친다. 읽는 사이에 온 새 메시지와 불러 둔 이전 메시지는 남긴다.
+// 오래 떠나 있어 둘 사이가 비면 예전 것은 버린다 ('이전 메시지 보기'로 다시 이어 읽는다)
+export function mergeLatest(old: ChatMessage[] | undefined, page: ChatMessage[]): ChatMessage[] {
+  if (!old?.length || !page.length) return page.length ? page : (old ?? page)
+  const first = page[0].id
+  const last = page[page.length - 1].id
+  const joined = old.some((m) => m.id === first)
+  return [...(joined ? old.filter((m) => m.id < first) : []), ...page, ...old.filter((m) => m.id > last)]
 }
 
 export function chatTime(iso: string): string {

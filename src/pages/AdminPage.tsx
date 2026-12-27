@@ -14,10 +14,11 @@ import {
   useAdminSurveys,
   type AdminMetrics,
   type ModerateAction,
+  type ReportRow,
 } from '../data/admin'
 import { useSupportRooms, type RoomRow } from '../data/chat'
 import { REPORT_REASONS } from '../data/safety'
-import { isUnread, previewText } from '../lib/chat'
+import { needsReply, previewText } from '../lib/chat'
 import { gap, isoDay, md, relTime, yd } from '../lib/date'
 import { judge, type Verdict } from '../lib/metrics'
 import { errMsg, supabase } from '../lib/supabase'
@@ -93,11 +94,17 @@ function StatsTab({ m }: { m: AdminMetrics }) {
   const ui = useUI()
   const qc = useQueryClient()
   const [launch, setLaunch] = useState(m.launch_on)
+  const [busy, setBusy] = useState(false)
   const t = m.targets
   const startRate = m.funnel.landing ? Math.round((1000 * m.funnel.started) / m.funnel.landing) / 10 : null
 
   const saveLaunch = async () => {
+    if (busy) return
+    // 빈 날짜를 저장하면 서버 집계가 계속 실패해 이 화면을 열 수 없게 된다
+    if (!launch) return ui.toast('날짜를 골라 주세요', 'warn')
+    setBusy(true)
     const { error } = await supabase.rpc('admin_set_config', { p_key: 'launch_on', p_value: launch })
+    setBusy(false)
     if (error) return ui.toast(errMsg(error, '저장하지 못했어요'), 'warn')
     await qc.invalidateQueries({ queryKey: ['admin_metrics'] })
     ui.toast(`검증 시작일을 ${launch}로 바꿨어요`)
@@ -119,8 +126,8 @@ function StatsTab({ m }: { m: AdminMetrics }) {
         <span style={{ fontSize: 13, fontWeight: 600 }}>
           검증 시작일 {m.launch_on} (D+{gap(m.launch_on, m.today)})
         </span>
-        <input type="date" className="input mono" style={{ width: 160, height: 38 }} value={launch} onChange={(e) => setLaunch(e.target.value)} />
-        <button type="button" className="btn btn-outline btn-xs" style={{ padding: '0 12px' }} onClick={saveLaunch} disabled={launch === m.launch_on}>
+        <input type="date" aria-label="검증 시작일" data-test="admin-launch" className="input mono" style={{ width: 160, height: 38 }} value={launch} onChange={(e) => setLaunch(e.target.value)} />
+        <button type="button" className="btn btn-outline btn-xs" style={{ padding: '0 12px' }} data-test="admin-launch-save" onClick={saveLaunch} disabled={busy || launch === m.launch_on}>
           바꾸기
         </button>
         <span className="hint" style={{ width: '100%' }}>
@@ -235,8 +242,8 @@ function FeedbackTab() {
   const q = useAdminFeedback()
   const qc = useQueryClient()
   const ui = useUI()
-  if (q.isLoading) return <Spinner center />
-  if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />
+  if (q.isPending) return <Spinner center />
+  if (q.error && !q.data) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />
   const setStatus = async (id: number, status: 'read' | 'done') => {
     const { error } = await supabase.from('feedback').update({ status }).eq('id', id)
     if (error) return ui.toast(errMsg(error, '저장하지 못했어요'), 'warn')
@@ -276,8 +283,8 @@ function FeedbackTab() {
 
 function SurveyTab({ m }: { m?: AdminMetrics }) {
   const q = useAdminSurveys()
-  if (q.isLoading) return <Spinner center />
-  if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />
+  if (q.isPending) return <Spinner center />
+  if (q.error && !q.data) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />
   return (
     <div className="page">
       {m && (
@@ -305,8 +312,8 @@ function SurveyTab({ m }: { m?: AdminMetrics }) {
 
 function ErrorsTab() {
   const q = useAdminErrors()
-  if (q.isLoading) return <Spinner center />
-  if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />
+  if (q.isPending) return <Spinner center />
+  if (q.error && !q.data) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />
   return (
     <div className="page">
       {(q.data ?? []).map((e) => (
@@ -336,12 +343,17 @@ function ReportsTab() {
   const ui = useUI()
   const nav = useNavigate()
   const [busy, setBusy] = useState<number | null>(null)
-  if (q.isLoading) return <Spinner center />
-  if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />
-  const act = async (id: number, a: ModerateAction) => {
-    setBusy(id)
+  const [cfm, setCfm] = useState('')
+  if (q.isPending) return <Spinner center />
+  if (q.error && !q.data) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />
+  const act = async (r: ReportRow, a: ModerateAction) => {
+    if (busy !== null) return
+    // 되돌릴 수 없는 처리는 한 번 더 눌러야 한다
+    if ((a === 'delete' || a === 'block_user') && cfm !== `${r.id}:${a}`) return setCfm(`${r.id}:${a}`)
+    setCfm('')
+    setBusy(r.id)
     try {
-      await moderate(id, a)
+      await moderate(r, a)
       ui.toast({ hide: '숨겼어요', unhide: '숨김을 풀었어요', delete: '삭제했어요', dismiss: '신고를 기각했어요', block_user: '회원 이용을 제한했어요' }[a])
       await Promise.all(['admin_reports', 'admin_metrics', 'posts', 'post', 'comments'].map((k) => qc.invalidateQueries({ queryKey: [k] })))
     } catch (e) {
@@ -349,15 +361,16 @@ function ReportsTab() {
     }
     setBusy(null)
   }
-  const btn = (id: number, a: ModerateAction, label: string, warn = false) => (
+  const btn = (r: ReportRow, a: ModerateAction, label: string, warn = false) => (
     <button
       type="button"
       className={`btn ${warn ? 'btn-danger' : 'btn-plain'} btn-xs`}
       style={{ padding: '0 10px', fontSize: 12 }}
-      disabled={busy === id}
-      onClick={() => act(id, a)}
+      data-test={`report-${a}`}
+      disabled={busy === r.id}
+      onClick={() => act(r, a)}
     >
-      {label}
+      {cfm === `${r.id}:${a}` ? `한 번 더 누르면 ${label}` : label}
     </button>
   )
   return (
@@ -378,9 +391,9 @@ function ReportsTab() {
           <div style={{ fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }}>{r.preview}</div>
           {r.note && <div style={{ fontSize: 13, color: 'var(--sub)' }}>신고 내용: {r.note}</div>}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {(r.target_kind === 'post' || r.target_kind === 'comment') && btn(r.id, 'hide', '숨김')}
-            {(r.target_kind === 'post' || r.target_kind === 'comment') && btn(r.id, 'unhide', '숨김 해제')}
-            {(r.target_kind === 'post' || r.target_kind === 'comment') && btn(r.id, 'delete', '삭제', true)}
+            {(r.target_kind === 'post' || r.target_kind === 'comment') && btn(r, 'hide', '숨김')}
+            {(r.target_kind === 'post' || r.target_kind === 'comment') && btn(r, 'unhide', '숨김 해제')}
+            {(r.target_kind === 'post' || r.target_kind === 'comment') && btn(r, 'delete', '삭제', true)}
             {r.target_kind === 'chat' && (
               <button
                 type="button"
@@ -392,8 +405,8 @@ function ReportsTab() {
                 대화 보기
               </button>
             )}
-            {btn(r.id, 'dismiss', '기각')}
-            {btn(r.id, 'block_user', '회원 이용 제한', true)}
+            {btn(r, 'dismiss', '기각')}
+            {btn(r, 'block_user', '회원 이용 제한', true)}
           </div>
         </div>
       ))}
@@ -403,10 +416,10 @@ function ReportsTab() {
 }
 
 // 문의함: 회원이 보낸 문의. 답하지 않은 문의에 표시가 붙는다
-function InquiryTab({ rooms, uid }: { rooms: ReturnType<typeof useSupportRooms>; uid: string }) {
+function InquiryTab({ rooms }: { rooms: ReturnType<typeof useSupportRooms> }) {
   const nav = useNavigate()
-  if (rooms.isLoading) return <Spinner center />
-  if (rooms.error) return <ErrorBox error={rooms.error} onRetry={() => rooms.refetch()} />
+  if (rooms.isPending) return <Spinner center />
+  if (rooms.error && !rooms.data) return <ErrorBox error={rooms.error} onRetry={() => rooms.refetch()} />
   const list = rooms.data ?? []
   return (
     <div className="page">
@@ -420,7 +433,7 @@ function InquiryTab({ rooms, uid }: { rooms: ReturnType<typeof useSupportRooms>;
               avatarUrl={r.a?.avatar_url}
               preview={previewText(r)}
               time={r.last_message_at ? relTime(r.last_message_at) : ''}
-              unread={isUnread(r, uid, true)}
+              unread={needsReply(r)}
               onClick={() => nav(`/admin/inquiry/${r.id}`)}
             />
           ))}
@@ -440,12 +453,13 @@ export default function AdminPage() {
   const m = useAdminMetrics()
   const inquiries = useSupportRooms(isAdmin)
   if (!isAdmin || !uid) return <NotFound />
-  const waiting = (inquiries.data ?? NO_ROOMS).filter((r) => isUnread(r, uid, true)).length
+  const waiting = (inquiries.data ?? NO_ROOMS).filter(needsReply).length
   return (
     <Screen title="검증 현황" back="/more" wide>
       <div style={{ padding: '4px 18px 0' }}>
         <Seg
           height={36}
+          label="검증 현황 메뉴"
           items={TABS.map(([k, l]) => {
             const n = k === 'reports' ? m.data?.reports.open : k === 'inquiry' ? waiting : 0
             return [k, n ? `${l} ${n}` : l] as const
@@ -454,12 +468,12 @@ export default function AdminPage() {
           onChange={(k) => setParams({ tab: k }, { replace: true })}
         />
       </div>
-      {tab === 'stats' && (m.isLoading ? <Spinner center /> : m.error ? <ErrorBox error={m.error} onRetry={() => m.refetch()} /> : m.data && <StatsTab m={m.data} />)}
+      {tab === 'stats' && (m.data ? <StatsTab m={m.data} /> : m.isPending ? <Spinner center /> : <ErrorBox error={m.error} onRetry={() => m.refetch()} />)}
       {tab === 'feedback' && <FeedbackTab />}
       {tab === 'survey' && <SurveyTab m={m.data} />}
       {tab === 'errors' && <ErrorsTab />}
       {tab === 'reports' && <ReportsTab />}
-      {tab === 'inquiry' && <InquiryTab rooms={inquiries} uid={uid} />}
+      {tab === 'inquiry' && <InquiryTab rooms={inquiries} />}
     </Screen>
   )
 }

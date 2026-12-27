@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { clearDisconnected, DISCONNECTED_NOTICE, peekDisconnected } from '../lib/boot'
+import { formatCode } from '../lib/deviceLink'
 import { currentEnv, type InApp } from '../lib/env'
 import { canInstall, onInstallChange, promptInstall } from '../lib/install'
 import { isNative } from '../lib/native'
@@ -35,6 +36,7 @@ export default function Welcome() {
   const product = productOf(productSlugFromPath(loc.pathname))
   // 분양 코드가 붙은 링크로 들어왔으면, 시작한 뒤 분양 받기 화면이 그대로 열린다는 것을 알려 준다
   const transferLink = isTransferLink(loc.pathname, loc.search)
+  const transferCode = transferLink ? (new URLSearchParams(loc.search).get('code') ?? '').toUpperCase() : ''
   const env = currentEnv()
   // 아이폰 홈 화면 앱은 사파리와 기록이 따로라, 사파리에서 쓰던 기록을 불러오는 길을 눈에 띄게 둔다
   const fromSafari = env.platform === 'ios' && env.standalone && !isNative()
@@ -50,6 +52,11 @@ export default function Welcome() {
     logLandingOnce()
     clearDisconnected()
   }, [])
+  // 연결이 끊긴 계정의 개체·대화 주소에서 새로 시작하면 '없는 개체'부터 보인다 → 홈에서 시작 (받은 링크로 들어온 주소는 그대로)
+  const stale = disconnected && !/^\/((p|a|transfer)(\/|$)|$)/.test(loc.pathname)
+  useEffect(() => {
+    if (stale) nav('/', { replace: true })
+  }, [stale, nav])
 
   const go = async () => {
     if (busy) return
@@ -74,6 +81,15 @@ export default function Welcome() {
       ui.toast('링크를 복사했어요 · 사파리나 크롬 주소창에 붙여 넣어 주세요')
     } catch {
       ui.toast('링크를 복사하지 못했어요 · 메뉴에서 브라우저로 열어 주세요', 'warn')
+    }
+  }
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(transferCode)
+      ui.toast('분양 코드를 복사했어요')
+    } catch {
+      ui.toast('코드를 길게 눌러 복사해 주세요', 'warn')
     }
   }
 
@@ -161,6 +177,11 @@ export default function Welcome() {
               <div className="welcome-sub">시작하면 이 사료로 급여 기록을 바로 남길 수 있어요</div>
             </div>
             <ProductInfo p={product} compact />
+            {env.iosSafari && (
+              <div className="welcome-card" data-test="welcome-product-ios">
+                홈 화면 앱은 첫 화면부터 열려요. 그 앱에서 시작했다면 급여 기록의 먹이에서 ‘{product.food}’를 골라 주세요.
+              </div>
+            )}
           </>
         ) : (
           <>
@@ -178,7 +199,25 @@ export default function Welcome() {
         {transferLink && (
           <div className="welcome-card" data-test="welcome-transfer">
             <div className="welcome-card-title">분양 기록을 받으러 오셨나요?</div>
-            <div>시작하면 분양 받기 화면이 바로 열려요. 받은 분양 코드는 이미 들어가 있어요.</div>
+            {env.iosSafari ? (
+              <>
+                {/* 홈 화면에 추가한 앱은 언제나 첫 화면부터 열려 이 링크의 코드를 모른다 */}
+                <div>
+                  홈 화면 앱은 첫 화면부터 열려요. 그 앱에서 시작한 뒤 전체 › 분양 받기에 아래 코드를 입력해 주세요. 사파리에서
+                  그냥 시작하면 코드가 이미 들어가 있어요.
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span className="mono" data-test="welcome-transfer-code" style={{ fontSize: 18, fontWeight: 600, color: 'var(--ink)' }}>
+                    {formatCode(transferCode)}
+                  </span>
+                  <button type="button" className="btn btn-outline btn-xs" onClick={copyCode}>
+                    코드 복사
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div>시작하면 분양 받기 화면이 바로 열려요. 받은 분양 코드는 이미 들어가 있어요.</div>
+            )}
           </div>
         )}
         {card}

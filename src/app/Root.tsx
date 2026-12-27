@@ -91,7 +91,7 @@ function Gate({ children }: { children: ReactNode }) {
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 16, fontWeight: 600 }}>이용이 제한된 계정이에요</div>
           <div className="hint" style={{ marginTop: 6 }}>
-            문의가 필요하면 운영자에게 연락해 주세요
+            문의하거나 계정을 지우려면 <Link to="/support">도움말·문의</Link>에서 운영자에게 연락해 주세요
           </div>
         </div>
       </FullCenter>

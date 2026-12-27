@@ -5,9 +5,13 @@ import {
   chatTime,
   dayGroups,
   isUnread,
+  MESSAGE_PAGE,
+  mergeLatest,
   mergeMessage,
+  needsReply,
   otherId,
   previewText,
+  restAfter,
   splitLinks,
   unreadCount,
   type ChatMessage,
@@ -156,6 +160,46 @@ describe('mergeMessage', () => {
   })
   it('목록이 아직 없으면 하나짜리 목록', () => {
     expect(mergeMessage(undefined, msg(1, T10)).map((m) => m.id)).toEqual([1])
+  })
+})
+
+describe('mergeLatest', () => {
+  const page = (from: number, n = MESSAGE_PAGE) => Array.from({ length: n }, (_, i) => msg(from + i, T10))
+  const ids = (ms: ChatMessage[]) => ms.map((m) => m.id)
+  it('처음 읽으면 받은 그대로', () => {
+    expect(mergeLatest(undefined, page(1, 3))).toHaveLength(3)
+  })
+  it('읽는 사이에 온 새 메시지를 지우지 않는다', () => {
+    expect(ids(mergeLatest(page(1, 3), page(1, 2)))).toEqual([1, 2, 3])
+    expect(ids(mergeLatest([msg(1, T10)], []))).toEqual([1])
+  })
+  it('불러 둔 이전 메시지를 지우지 않는다', () => {
+    const m = mergeLatest(page(1, 300), page(106))
+    expect(ids(m)).toEqual(ids(page(1, 305)))
+  })
+  it('사이가 비면 예전 것은 버린다 (빠진 메시지를 이어진 것처럼 보이지 않게)', () => {
+    const m = mergeLatest([...page(1, 200), msg(600, T12)], page(401))
+    expect(ids(m)).toEqual(ids(page(401)))
+  })
+})
+
+describe('restAfter (보내는 동안 이어 쓴 글)', () => {
+  it('그대로면 비운다', () => {
+    expect(restAfter('안녕하세요', '안녕하세요')).toBe('')
+  })
+  it('뒤에 이어 쓴 글은 남긴다', () => {
+    expect(restAfter('안녕하세요 아직 분양 중인가요?', '안녕하세요')).toBe('아직 분양 중인가요?')
+  })
+  it('새로 쓴 글은 그대로 둔다', () => {
+    expect(restAfter('다른 글', '안녕하세요')).toBe('다른 글')
+  })
+})
+
+describe('needsReply (답하지 않은 문의)', () => {
+  it('회원이 마지막으로 썼으면 운영자가 읽었어도 답이 필요하다', () => {
+    const r = room({ kind: 'support', user_b: null, last_message_at: T11, last_sender: A, b_read_at: T12 })
+    expect(needsReply(r)).toBe(true)
+    expect(needsReply({ ...r, last_sender: OP })).toBe(false)
   })
 })
 

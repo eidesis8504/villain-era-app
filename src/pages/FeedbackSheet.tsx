@@ -38,10 +38,11 @@ export function FeedbackSheet({ onClose }: { onClose: () => void }) {
         <div className="hint" style={{ fontSize: 13 }}>
           VILLAIN ERA는 베타 기간이에요. 불편한 점, 있었으면 하는 기능, 좋았던 점을 편하게 알려 주세요.
         </div>
-        <Chips wrap items={KINDS.map((k) => [k, k] as const)} value={kind} onChange={setKind} />
+        <Chips wrap label="의견 종류" items={KINDS.map((k) => [k, k] as const)} value={kind} onChange={setKind} />
         <div>
           <textarea
             data-test="feedback-body"
+            aria-label="의견 내용"
             className="input"
             style={{ height: 140, fontSize: 15, lineHeight: 1.5, padding: 12 }}
             value={body}

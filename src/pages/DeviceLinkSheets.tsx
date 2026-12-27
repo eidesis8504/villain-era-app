@@ -14,6 +14,7 @@ import {
   normalizeCode,
   revokeLinkCodes,
 } from '../lib/deviceLink'
+import { dropOtherPushes } from '../lib/push'
 import { supabase } from '../lib/supabase'
 import { Sheet, Spinner } from '../ui/kit'
 
@@ -247,6 +248,7 @@ function LoadView() {
 
 function RevokeView({ onDone }: { onDone: () => void }) {
   const ui = useUI()
+  const { uid } = useAuth()
   const [busy, setBusy] = useState(false)
   const run = async () => {
     if (busy) return
@@ -255,6 +257,7 @@ function RevokeView({ onDone }: { onDone: () => void }) {
       await revokeLinkCodes()
       const { error } = await supabase.auth.signOut({ scope: 'others' })
       if (error) throw error
+      await dropOtherPushes(uid!)
       ui.toast('다른 기기 연결을 끊었어요')
       onDone()
     } catch (e) {

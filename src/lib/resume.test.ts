@@ -47,6 +47,9 @@ describe('resumeWeight', () => {
   it('변화는 소수 첫째 자리까지', () => {
     expect(resumeWeight([{ d: '2026-10-01', g: 10.1 }, { d: '2026-11-01', g: 10.4 }]).gain).toBe(0.3)
   })
+  it('기록이 잘려서 오면 서버가 보낸 전체 횟수와 첫 측정으로 계산한다', () => {
+    expect(resumeWeight([{ d: '2026-11-01', g: 10.4 }], 1500, { d: '2024-01-01', g: 2 })).toMatchObject({ count: 1500, last: 10.4, gain: 8.4 })
+  })
 })
 
 describe('resumeFeeding', () => {

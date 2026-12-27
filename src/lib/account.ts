@@ -34,6 +34,12 @@ export async function removeAllMyFiles(uid: string) {
   }
 }
 
+// 프로필에는 전체 주소가 저장되므로, 예전 사진을 지울 때 내 폴더의 저장 경로를 찾아낸다
+export function avatarPath(url: string | null, uid: string): string | null {
+  const path = /\/avatars\/([^/?#]+\/[^/?#]+)$/.exec(url ?? '')?.[1]
+  return path?.startsWith(`${uid}/`) ? path : null
+}
+
 export async function deleteMyAccount(uid: string) {
   await removeAllMyFiles(uid)
   const { error } = await supabase.rpc('delete_my_account')

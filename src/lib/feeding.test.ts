@@ -9,6 +9,12 @@ describe('feedSummary', () => {
     expect(feedSummary([], 2, '2026-11-19')).toEqual({ last: null, daysSince: null, refuseStreak: 0, overdue: true })
     expect(feedSummary([], null, '2026-11-19').overdue).toBe(false)
   })
+  it('기록이 없으면 등록한 날부터 주기를 센다', () => {
+    expect(feedSummary([], 3, '2026-11-19', '2026-11-19').overdue).toBe(false)
+    expect(feedSummary([], 3, '2026-11-19', '2026-11-16').overdue).toBe(false)
+    expect(feedSummary([], 3, '2026-11-19', '2026-11-15').overdue).toBe(true)
+    expect(feedSummary([], null, '2026-11-19', '2026-01-01').overdue).toBe(false)
+  })
   it('마지막 먹음·일부 이후의 거부만 센다 (확인 못함은 끊지도 세지도 않음)', () => {
     const list = [f('2026-11-18', 'refused'), f('2026-11-10', 'ate'), f('2026-11-14', 'unknown'), f('2026-11-12', 'refused'), f('2026-11-16', 'refused')]
     const s = feedSummary(list, 2, '2026-11-19')

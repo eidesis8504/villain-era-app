@@ -2,8 +2,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { useAuth } from '../app/auth'
+import { useToday } from '../app/useToday'
 import type { Tables } from '../lib/database.types'
-import { addD, today } from '../lib/date'
+import { addD, isoDay } from '../lib/date'
 import { feedSummary, type Feeding } from '../lib/feeding'
 import { round1 } from '../lib/format'
 import { Lineage } from '../lib/lineage'
@@ -27,7 +28,8 @@ export type Origin = {
 
 type Res<T> = PromiseLike<{ data: T[] | null; error: unknown }>
 
-// PostgREST는 한 번에 최대 1000행 — 넘으면 이어서 받는다
+// PostgREST는 한 번에 최대 1000행 — 넘으면 이어서 받는다.
+// 같은 날짜 기록이 많아도 쪽 사이에서 빠지거나 겹치지 않도록 정렬 끝에 고유한 열을 꼭 넣는다
 export async function fetchAll<T>(build: (from: number, to: number) => Res<T>): Promise<T[]> {
   const size = 1000
   const out: T[] = []
@@ -58,7 +60,7 @@ export function useWeights() {
     queryFn: async () =>
       (
         await fetchAll<Weight>((f, t) =>
-          supabase.from('weights').select('id, animal_id, measured_on, grams').order('measured_on').range(f, t),
+          supabase.from('weights').select('id, animal_id, measured_on, grams').order('measured_on').order('id').range(f, t),
         )
       ).map((w) => ({ ...w, grams: Number(w.grams) })),
   })
@@ -81,7 +83,7 @@ export function useClutches() {
   return useQuery({
     queryKey: ['clutches', uid],
     enabled: !!uid,
-    queryFn: () => fetchAll<Clutch>((f, t) => supabase.from('clutches').select('*').order('laid_on').range(f, t)),
+    queryFn: () => fetchAll<Clutch>((f, t) => supabase.from('clutches').select('*').order('laid_on').order('id').range(f, t)),
   })
 }
 
@@ -90,7 +92,7 @@ export function useBreeders() {
   return useQuery({
     queryKey: ['breeders', uid],
     enabled: !!uid,
-    queryFn: () => fetchAll<Breeder>((f, t) => supabase.from('breeders').select('*').order('created_at').range(f, t)),
+    queryFn: () => fetchAll<Breeder>((f, t) => supabase.from('breeders').select('*').order('created_at').order('female_id').range(f, t)),
   })
 }
 
@@ -99,14 +101,14 @@ export function useTodos() {
   return useQuery({
     queryKey: ['todos', uid],
     enabled: !!uid,
-    queryFn: () => fetchAll<Todo>((f, t) => supabase.from('todos').select('*').order('time_of_day').range(f, t)),
+    queryFn: () => fetchAll<Todo>((f, t) => supabase.from('todos').select('*').order('time_of_day').order('id').range(f, t)),
   })
 }
 
 // 최근 일주일 + 내일까지의 완료 체크
 export function useChecks() {
   const { uid } = useAuth()
-  const T = today()
+  const T = useToday()
   return useQuery({
     queryKey: ['checks', uid, T],
     enabled: !!uid,
@@ -152,9 +154,14 @@ export function useKeeper() {
   const weights = w.data ?? EMPTY
   const clutches = c.data ?? EMPTY
   const breeders = b.data ?? EMPTY
-  const loading = a.isLoading || w.isLoading || c.isLoading || b.isLoading || fd.isLoading
+  // 아직 받은 기록이 없으면 '없음'이 아니라 '불러오는 중'이다 (화면이 가려져 잠시 멈춘 때도 포함)
+  const loading = a.isPending || w.isPending || c.isPending || b.isPending || fd.isPending
   const fetching = a.isFetching || w.isFetching || c.isFetching || b.isFetching || fd.isFetching
-  const error = a.error || w.error || c.error || b.error || fd.error
+  // 받아 둔 기록이 있으면 뒤에서 다시 받다가 실패해도 오류로 보지 않는다 (보던 화면과 쓰던 내용을 지킨다)
+  const failed = [a, w, c, b, fd].filter((q) => q.error && q.data === undefined)
+  const error = failed[0]?.error ?? null
+  const retry = () => failed.forEach((q) => void q.refetch())
+  const T = useToday()
 
   const derived = useMemo(() => {
     const byId = new Map(animals.map((x) => [x.id, x]))
@@ -190,8 +197,10 @@ export function useKeeper() {
       return { date: l.measured_on, g: l.grams, diff: p ? round1(l.grams - p.grams) : null, prev: p }
     }
     const fs = (id: string) => fBy.get(id) ?? []
-    const T = today()
-    const feedSum = (id: string) => feedSummary(fs(id), byId.get(id)?.feed_every_days ?? null, T)
+    const feedSum = (id: string) => {
+      const a = byId.get(id)
+      return feedSummary(fs(id), a?.feed_every_days ?? null, T, a && isoDay(a.created_at))
+    }
     const hatched = (cl: Clutch) => hatchedBy.get(cl.id) ?? []
     const incub = (cl: Clutch) => Math.max(0, cl.fertile - hatched(cl).length - cl.dead)
     return {
@@ -207,12 +216,13 @@ export function useKeeper() {
       lineage,
       owned: animals.filter((x) => x.status === 'keeping'),
     }
-  }, [animals, weights, feedings])
+  }, [animals, weights, feedings, T])
 
   return {
     loading,
     fetching,
     error,
+    retry,
     animals,
     weights,
     feedings,

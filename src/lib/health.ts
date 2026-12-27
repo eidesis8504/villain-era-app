@@ -40,9 +40,14 @@ export type HealthAttach = {
   lastFedResult: string | null
   refuseStreak: number
   symptoms: { d: string; area: string; level: number; note: string }[]
+  // 카드에 다 적지 못한 증상 수 ('외 N건')
+  symptomsMore?: number
   vet: { d: string; clinic: string; diagnosis: string } | null
   photos: string[]
 }
+
+// 카드에 적는 증상 수. 나머지는 수만 남겨, 글에 붙여도 화면에 보인 것까지만 공개된다
+export const MAX_SYMPTOMS = 6
 
 export function buildConsult(args: {
   label: string
@@ -56,7 +61,7 @@ export function buildConsult(args: {
   const fsum = feedSummary(args.feeds, null, args.today)
   const from = addD(args.today, -30)
   const symptoms = args.logs
-    .filter((l) => l.logged_on >= from && l.logged_on <= args.today)
+    .filter((l) => (l.logged_on >= from || !l.resolved_on) && l.logged_on <= args.today)
     .sort((a, b) => (a.logged_on === b.logged_on ? b.id - a.id : a.logged_on < b.logged_on ? 1 : -1))
     .map((l) => ({ d: l.logged_on, area: l.area, level: l.level, note: l.note }))
   const last = [...args.visits].sort((a, b) => (a.visited_on === b.visited_on ? b.id - a.id : a.visited_on < b.visited_on ? 1 : -1))[0]
@@ -68,7 +73,8 @@ export function buildConsult(args: {
     lastFed: fsum.last?.fed_on ?? null,
     lastFedResult: fsum.last ? FEED_RESULT_LABEL[fsum.last.result] : null,
     refuseStreak: fsum.refuseStreak,
-    symptoms,
+    symptoms: symptoms.slice(0, MAX_SYMPTOMS),
+    symptomsMore: Math.max(0, symptoms.length - MAX_SYMPTOMS),
     vet: last ? { d: last.visited_on, clinic: last.clinic, diagnosis: last.diagnosis } : null,
   }
 }

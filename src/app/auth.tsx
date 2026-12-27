@@ -8,6 +8,7 @@ import { bootErrorAction, consumeExpectedSignOut, expectSignOut, markDisconnecte
 import type { Tables } from '../lib/database.types'
 import { redeemLinkCode, verifyLinkToken } from '../lib/deviceLink'
 import { currentEnv } from '../lib/env'
+import { leavePush, syncPush } from '../lib/push'
 import { supabase } from '../lib/supabase'
 import { landingSource, trackDeviceLink, trackOpen } from '../lib/track'
 
@@ -97,7 +98,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 계정 삭제·세션 만료 시에는 새 계정을 자동으로 만들지 않고 환영 화면으로 돌아간다
       if (event === 'SIGNED_OUT') {
         // 사용자가 직접 한 로그아웃(계정 삭제·계정 전환)이 아니면 '연결이 끊어졌어요' 안내
-        if (!consumeExpectedSignOut()) markDisconnected()
+        if (!consumeExpectedSignOut()) {
+          markDisconnected()
+          // 끊긴 기기에 예전 계정의 알림이 계속 뜨지 않게 이 브라우저의 구독을 없앤다
+          leavePush()
+        }
         boot = null
         qc.clear()
         setSession(null)
@@ -112,6 +117,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [attempt, qc])
 
   const uid = session?.user.id ?? null
+  // 계정이 바뀐 기기에서 켜 둔 알림이 새 계정으로 이어지게 한다
+  useEffect(() => {
+    if (uid) syncPush().catch(() => undefined)
+  }, [uid])
+
   const profileQ = useQuery({
     queryKey: ['profile', uid],
     enabled: !!uid,

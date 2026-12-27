@@ -20,15 +20,26 @@ describe('buildConsult', () => {
     expect(c.weights).toEqual([42, 43, 44, 45, 46, 47, 48, 49])
     expect(c.lastW).toBe('49.0 g')
   })
-  it('증상은 최근 30일(오늘 포함)만 최신순', () => {
+  it('30일이 지났어도 해결되지 않은 증상은 담는다', () => {
+    const c = buildConsult({ ...base, logs: [log(1, '2026-10-08', '호흡', 3)] })
+    expect(c.symptoms).toEqual([{ d: '2026-10-08', area: '호흡', level: 3, note: '' }])
+  })
+  it('해결된 증상은 최근 30일(오늘 포함)만 최신순', () => {
     const c = buildConsult({
       ...base,
-      logs: [log(1, '2026-10-19', '눈', 1), log(2, '2026-10-20', '피부·비늘', 2, '딱지'), log(3, '2026-11-18', '변·요산', 3)],
+      logs: [{ ...log(1, '2026-10-19', '눈', 1), resolved_on: '2026-10-25' }, log(2, '2026-10-20', '피부·비늘', 2, '딱지'), log(3, '2026-11-18', '변·요산', 3)],
     })
     expect(c.symptoms).toEqual([
       { d: '2026-11-18', area: '변·요산', level: 3, note: '' },
       { d: '2026-10-20', area: '피부·비늘', level: 2, note: '딱지' },
     ])
+  })
+  it('카드에 보이는 6건까지만 담고 나머지는 수만 남긴다', () => {
+    const logs = Array.from({ length: 8 }, (_, i) => log(i + 1, `2026-11-0${i + 1}`, '행동', 2, `메모${i + 1}`))
+    const c = buildConsult({ ...base, logs })
+    expect(c.symptoms.map((s) => s.note)).toEqual(['메모8', '메모7', '메모6', '메모5', '메모4', '메모3'])
+    expect(c.symptomsMore).toBe(2)
+    expect(JSON.stringify(c)).not.toContain('메모2')
   })
   it('진료는 가장 최근 1건', () => {
     const c = buildConsult({ ...base, visits: [visit(1, '2026-10-01', 'A병원', '탈수'), visit(2, '2026-11-02', 'B병원', '기생충')] })

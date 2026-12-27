@@ -1,6 +1,8 @@
 // 운영자 전용: 검증 현황 집계, 의견·설문·오류·신고 목록, 신고 처리
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../app/auth'
+import { removeFiles } from '../lib/media'
+import { cleanPost, postFiles } from '../lib/post'
 import { supabase } from '../lib/supabase'
 
 type Rate = number | null
@@ -125,10 +127,13 @@ export function useAdminReports() {
       const ids = (k: string) => [...new Set(rows.filter((r) => r.target_kind === k).map((r) => r.target_id))]
       const users = [...new Set(rows.map((r) => r.target_user).filter((x): x is string => !!x))]
       const [posts, comments, profiles] = await Promise.all([
-        ids('post').length ? supabase.from('posts').select('id, title').in('id', ids('post')) : Promise.resolve({ data: [] }),
-        ids('comment').length ? supabase.from('comments').select('id, body').in('id', ids('comment')) : Promise.resolve({ data: [] }),
-        users.length ? supabase.from('profiles').select('id, nickname').in('id', users) : Promise.resolve({ data: [] }),
+        ids('post').length ? supabase.from('posts').select('id, title').in('id', ids('post')) : Promise.resolve({ data: [], error: null }),
+        ids('comment').length ? supabase.from('comments').select('id, body').in('id', ids('comment')) : Promise.resolve({ data: [], error: null }),
+        users.length ? supabase.from('profiles').select('id, nickname').in('id', users) : Promise.resolve({ data: [], error: null }),
       ])
+      // 내용을 불러오지 못한 글이 '없는 글'로 보이면 잘못 기각할 수 있다
+      const failed = posts.error ?? comments.error ?? profiles.error
+      if (failed) throw failed
       const title = new Map((posts.data ?? []).map((p: { id: string; title: string }) => [p.id, p.title]))
       const body = new Map((comments.data ?? []).map((c: { id: string; body: string }) => [c.id, c.body]))
       const nick = new Map((profiles.data ?? []).map((p: { id: string; nickname: string | null }) => [p.id, p.nickname ?? '회원']))
@@ -137,9 +142,9 @@ export function useAdminReports() {
         who: (r.target_user && nick.get(r.target_user)) || '회원',
         preview:
           r.target_kind === 'post'
-            ? (title.get(r.target_id) ?? '(삭제된 글)')
+            ? (title.get(r.target_id) ?? '(볼 수 없는 글 · 삭제됐거나 내가 차단한 회원의 글)')
             : r.target_kind === 'comment'
-              ? (body.get(r.target_id) ?? '(삭제된 댓글)')
+              ? (body.get(r.target_id) ?? '(볼 수 없는 댓글 · 삭제됐거나 내가 차단한 회원의 댓글)')
               : r.target_kind === 'chat'
                 ? '1:1 대화 신고 · ‘대화 보기’로 내용을 확인해 주세요'
                 : `회원 ${(r.target_user && nick.get(r.target_user)) || ''}`,
@@ -149,7 +154,18 @@ export function useAdminReports() {
 }
 
 export type ModerateAction = 'hide' | 'unhide' | 'delete' | 'dismiss' | 'block_user'
-export async function moderate(reportId: number, action: ModerateAction) {
-  const { error } = await supabase.rpc('admin_moderate', { p_report: reportId, p_action: action })
+export async function moderate(report: Pick<ReportRow, 'id' | 'target_kind' | 'target_id'>, action: ModerateAction) {
+  // 글을 지우면 사진·동영상 주소도 함께 닫히도록, 지우기 전에 파일 이름을 적어 둔다
+  const post = action === 'delete' && report.target_kind === 'post' ? (await supabase.from('posts').select('*').eq('id', report.target_id).maybeSingle()).data : null
+  // 서버의 'dismiss'는 신고만 닫는다. 신고 3건으로 자동 숨김된 글도 다시 보이게, 글·댓글의 기각은 'unhide'로 보낸다
+  // (서버는 이때도 신고를 '기각'으로 적는다). 그사이 다른 운영자가 처리한 신고면 숨김을 풀지 않는다
+  let act = action
+  if (action === 'dismiss' && (report.target_kind === 'post' || report.target_kind === 'comment')) {
+    const { data, error } = await supabase.from('reports').select('status').eq('id', report.id).maybeSingle()
+    if (error) throw error
+    if (data?.status === 'open') act = 'unhide'
+  }
+  const { error } = await supabase.rpc('admin_moderate', { p_report: report.id, p_action: act })
   if (error) throw error
+  if (post) await removeFiles('post-media', postFiles(cleanPost(post)))
 }

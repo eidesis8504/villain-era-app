@@ -6,6 +6,12 @@ const IGNORE = /ResizeObserver loop|Script error\.?$/i
 let count = 0
 const seen = new Set<string>()
 
+// 화면 안내(CrashPage)로 이미 처리된 오류도 기록에는 남긴다
+export function reportError(e: unknown) {
+  const err = e as { message?: string; stack?: string } | null
+  report(String(err?.message ?? e ?? ''), String(err?.stack ?? ''))
+}
+
 function report(message: string, stack: string) {
   if (!message || IGNORE.test(message) || count >= 20 || seen.has(message)) return
   seen.add(message)

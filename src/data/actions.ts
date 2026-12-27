@@ -5,6 +5,11 @@ import { useUI } from '../app/ui'
 import { errMsg, supabase } from '../lib/supabase'
 import type { Check } from './keeper'
 
+const withCheck = (old: Check[] | undefined, todoId: string, day: string, on: boolean) => {
+  const rest = old?.filter((c) => !(c.todo_id === todoId && c.day === day))
+  return on ? rest && [...rest, { todo_id: todoId, day }] : rest
+}
+
 export function useToggleCheck() {
   const qc = useQueryClient()
   const { uid } = useAuth()
@@ -22,16 +27,12 @@ export function useToggleCheck() {
     onMutate: async ({ todoId, day, on }) => {
       const keys = qc.getQueryCache().findAll({ queryKey: ['checks', uid] }).map((q) => q.queryKey)
       await Promise.all(keys.map((key) => qc.cancelQueries({ queryKey: key })))
-      const prev = keys.map((key) => [key, qc.getQueryData<Check[]>(key)] as const)
-      for (const key of keys) {
-        qc.setQueryData<Check[]>(key, (old = []) =>
-          on ? [...old, { todo_id: todoId, day }] : old.filter((c) => !(c.todo_id === todoId && c.day === day)),
-        )
-      }
-      return { prev }
+      for (const key of keys) qc.setQueryData<Check[]>(key, (old) => withCheck(old, todoId, day, on))
+      return { keys }
     },
-    onError: (e, _v, ctx) => {
-      ctx?.prev.forEach(([key, data]) => qc.setQueryData(key, data))
+    // 여러 개를 이어서 누르다 실패해도 서로 덮어쓰지 않게, 실패한 것 하나만 되돌린다
+    onError: (e, { todoId, day, on }, ctx) => {
+      ctx?.keys.forEach((key) => qc.setQueryData<Check[]>(key, (old) => withCheck(old, todoId, day, !on)))
       ui.toast(errMsg(e, '체크를 저장하지 못했어요'), 'warn')
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['checks'] }),
@@ -54,15 +55,19 @@ export function useToggleLike(postId: string) {
     },
     onMutate: async (liked) => {
       const key = ['liked', postId, uid]
-      await qc.cancelQueries({ queryKey: key })
+      await Promise.all([qc.cancelQueries({ queryKey: key }), qc.cancelQueries({ queryKey: ['post', postId] })])
+      const count = qc.getQueryData<{ like_count: number }>(['post', postId])?.like_count
       qc.setQueryData(key, !liked)
       qc.setQueryData(['post', postId], (p: { like_count: number } | undefined) =>
         p ? { ...p, like_count: Math.max(0, p.like_count + (liked ? -1 : 1)) } : p,
       )
-      return { liked }
+      return { liked, count }
     },
     onError: (e, _v, ctx) => {
-      if (ctx) qc.setQueryData(['liked', postId, uid], ctx.liked)
+      if (ctx) {
+        qc.setQueryData(['liked', postId, uid], ctx.liked)
+        qc.setQueryData(['post', postId], (p: { like_count: number } | undefined) => (p ? { ...p, like_count: ctx.count ?? p.like_count } : p))
+      }
       ui.toast(errMsg(e, '좋아요를 저장하지 못했어요'), 'warn')
     },
     onSettled: () => {

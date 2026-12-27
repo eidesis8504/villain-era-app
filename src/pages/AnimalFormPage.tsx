@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { Camera } from 'lucide-react'
 import { useMe } from '../app/auth'
 import { Screen, useBack } from '../app/Screen'
 import { useUI } from '../app/ui'
-import { newAnimalCode, useKeeper, useRefresh, type Animal, type Keeper } from '../data/keeper'
+import { useLeaveGuard } from '../app/useLeaveGuard'
+import { newAnimalCode, useKeeper, useRefresh, useTransfers, type Animal, type Keeper } from '../data/keeper'
 import { today } from '../lib/date'
 import { nm, STATUS_LABEL, type AnimalStatus } from '../lib/format'
 import { prepareAnimalPhoto, removeAnimalPhoto, uploadAnimalPhoto, type AnimalPhoto } from '../lib/media'
@@ -11,7 +13,8 @@ import { thumbPath } from '../lib/photo'
 import { firstFeedPath, getFoodPreset } from '../lib/products'
 import { DEFAULT_SPECIES, SPECIES, SPECIES_NAMES, spOf } from '../lib/species'
 import { errMsg, publicUrl, supabase } from '../lib/supabase'
-import { Chips, ErrorBox, Seg, Spinner } from '../ui/kit'
+import { openTransfer } from '../lib/transfer'
+import { Chips, ErrorBox, Field, Seg, Spinner } from '../ui/kit'
 
 type Form = {
   code: string
@@ -60,7 +63,7 @@ function initialForm(k: Keeper, editing: Animal | null): Form {
     name: '',
     sex: 'U',
     morph: '',
-    hatch: today(),
+    hatch: '',
     sire: '',
     dam: '',
     status: 'keeping',
@@ -70,12 +73,23 @@ function initialForm(k: Keeper, editing: Animal | null): Form {
   }
 }
 
+// 바뀐 대표 사진의 옛 파일을 지운다. 분양 글의 카드가 아직 그 사진을 보여 주고 있으면 남긴다
+async function dropOldPhoto(uid: string, path: string) {
+  const { data, error } = await supabase
+    .from('posts')
+    .select('id')
+    .eq('author_id', uid)
+    .filter('attach->animal->>photo_path', 'eq', path)
+    .limit(1)
+  if (!error && !data.length) await removeAnimalPhoto(path)
+}
+
 export default function AnimalFormPage() {
   const { id } = useParams()
   const k = useKeeper()
   const editing = id ? k.A(id) : null
   const title = id ? '개체 정보 수정' : '개체 등록'
-  if (k.error) return <Screen title={title} back="/animals"><ErrorBox error={k.error} /></Screen>
+  if (k.error) return <Screen title={title} back="/animals"><ErrorBox error={k.error} onRetry={k.retry} /></Screen>
   if (k.loading || (k.fetching && id && !editing)) return <Screen title={title} back="/animals"><Spinner center /></Screen>
   if (id && !editing) return <Screen title={title} back="/animals"><div className="empty">개체를 찾을 수 없어요</div></Screen>
   // 데이터가 준비된 뒤에 폼을 만든다 (수정 화면은 기존 값으로 시작)
@@ -89,10 +103,17 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
   const ui = useUI()
   const refresh = useRefresh()
   const { uid } = useMe()
-  const [f, setF] = useState<Form>(() => initialForm(k, editing))
+  const transfers = useTransfers().data ?? []
+  const [first] = useState<Form>(() => initialForm(k, editing))
+  const [f, setF] = useState<Form>(first)
+  const leave = useLeaveGuard(!!f.photo || JSON.stringify({ ...f, code: '' }) !== JSON.stringify({ ...first, code: '' }))
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
+  const saving = useRef(false)
+  // 응답을 받지 못한 저장: 서버에는 들어갔을 수 있어, 다시 저장할 때 같은 개체와 사진에 이어서 쓴다
+  const unsure = useRef('')
+  const uploads = useRef<{ photo: AnimalPhoto; path: string }[]>([])
 
   const excluded = useMemo(() => {
     const ex = id ? k.lineage.desc(id) : new Set<string>()
@@ -136,44 +157,95 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
   const feedN = f.feedEvery.trim() ? Number(f.feedEvery) : null
   const feedBad = feedN !== null && !(Number.isInteger(feedN) && feedN >= 1 && feedN <= 60)
 
+  const hatchBad = f.hatch > today()
+  // 분양 상태를 벗어나면 아직 받지 않은 분양 코드도 함께 취소한다
+  const statusChanged = f.status !== first.status
+  const unsell = statusChanged && editing?.status === 'sold' && f.status !== 'sold'
+  const hasCode = !!editing && !!openTransfer(transfers.filter((t) => t.animal_id === editing.id && t.owner_id === uid))
+
   const save = async () => {
+    if (saving.current) return
     if (feedBad) {
       setTried(true)
       return ui.toast('급여 주기는 1–60일 사이로 입력해 주세요', 'warn')
     }
-    if (!f.hatch) {
+    if (hatchBad) {
       setTried(true)
-      return ui.toast('필수 항목을 확인해 주세요', 'warn')
+      return ui.toast('해칭일은 오늘까지의 날짜로 골라 주세요', 'warn')
     }
+    saving.current = true
     setBusy(true)
     let newPath = f.photoPath
     try {
-      if (f.photo) newPath = await uploadAnimalPhoto(uid, f.photo)
+      if (f.photo) {
+        newPath = uploads.current.find((u) => u.photo === f.photo)?.path ?? null
+        if (!newPath) {
+          newPath = await uploadAnimalPhoto(uid, f.photo)
+          uploads.current.push({ photo: f.photo, path: newPath })
+        }
+      }
       const rec = {
         species: f.species,
         name: f.name.trim(),
         sex: f.sex,
         morph: f.morph.trim() || spi.morphDef,
-        hatch_date: f.hatch,
+        hatch_date: f.hatch || null,
         sire_id: f.sire || null,
         dam_id: f.dam || null,
         photo_path: newPath,
         feed_every_days: feedN,
       }
+      // 저장이 끝난 뒤: 다시 고르기 전에 올려 둔 사진은 지운다
+      const clean = () => Promise.all(uploads.current.filter((u) => u.path !== newPath).map((u) => removeAnimalPhoto(u.path)))
       if (editing) {
-        const { error } = await supabase.from('animals').update({ ...rec, status: f.status }).eq('id', editing.id)
-        if (error) throw error
-        if (editing.photo_path && editing.photo_path !== newPath) await removeAnimalPhoto(editing.photo_path)
-        await refresh('animals')
+        if (unsell) {
+          const { data, error } = await supabase
+            .from('transfers')
+            .select('id')
+            .eq('animal_id', editing.id)
+            .eq('owner_id', uid)
+            .is('claimed_at', null)
+            .is('canceled_at', null)
+          if (error) throw error
+          for (const t of data) {
+            const r = await supabase.rpc('cancel_transfer', { p_id: t.id })
+            if (r.error) throw r.error
+          }
+        }
+        // 이 화면에서 바꾼 칸만 보낸다. 다른 기기에서 그사이 바꾼 값과 사진을 되돌리지 않는다
+        const photoChanged = !!f.photo || f.photoPath !== first.photoPath
+        const patch = {
+          ...(f.species !== first.species && { species: rec.species }),
+          ...(f.name !== first.name && { name: rec.name }),
+          ...(f.sex !== first.sex && { sex: rec.sex }),
+          ...(f.morph !== first.morph && { morph: rec.morph }),
+          ...(f.hatch !== first.hatch && { hatch_date: rec.hatch_date }),
+          ...(f.sire !== first.sire && { sire_id: rec.sire_id }),
+          ...(f.dam !== first.dam && { dam_id: rec.dam_id }),
+          ...(f.feedEvery !== first.feedEvery && { feed_every_days: rec.feed_every_days }),
+          ...(photoChanged && { photo_path: rec.photo_path }),
+          ...(statusChanged && { status: f.status }),
+        }
+        if (Object.keys(patch).length) {
+          const { error } = await supabase.from('animals').update(patch).eq('id', editing.id)
+          if (error) throw error
+        }
+        if (photoChanged && editing.photo_path && editing.photo_path !== newPath) await dropOldPhoto(uid, editing.photo_path)
+        await clean()
+        await refresh('animals', 'transfers')
         ui.toast('개체 정보를 수정했어요')
+        leave.allow()
         goBack()
       } else {
-        const { data, error } = await supabase
-          .from('animals')
-          .insert({ ...rec, code: f.code, status: 'keeping' })
-          .select('id')
-          .single()
+        const again = unsure.current
+          ? await supabase.from('animals').update(rec).eq('owner_id', uid).eq('code', unsure.current).select('id, code').maybeSingle()
+          : null
+        if (again?.error) throw again.error
+        const { data, error } = again?.data
+          ? { data: again.data, error: null }
+          : await supabase.from('animals').insert({ ...rec, code: f.code, status: 'keeping' }).select('id, code').single()
         if (error) {
+          if (!error.code) unsure.current = f.code
           if (error.code === '23505') {
             set({ code: newAnimalCode(new Set(k.animals.map((a) => a.code).concat(f.code))) })
             throw new Error('이미 쓰이는 ID라 새 ID를 만들었어요 — 다시 저장해 주세요')
@@ -187,111 +259,74 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
         }
         // 제품 QR로 시작한 사람의 첫 개체면 급여 기록을 바로 연다
         const next = firstFeedPath(data.id, k.owned.length, getFoodPreset())
+        await clean()
         await refresh('animals')
-        ui.toast(`${f.code} 등록 완료`)
+        ui.toast(`${data.code} 등록 완료`)
+        leave.allow()
         nav(next, { replace: true })
       }
     } catch (e) {
-      if (f.photo && newPath && newPath !== f.photoPath) await removeAnimalPhoto(newPath)
       ui.toast(errMsg(e, '저장하지 못했어요'), 'warn')
+      saving.current = false
       setBusy(false)
     }
   }
 
   return (
-    <Screen title={editing ? '개체 정보 수정' : '개체 등록'} back={id ? `/animals/${id}` : '/animals'}>
-      <div style={{ padding: '8px 18px 28px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div>
-          <div className="label">
-            개체 ID <span className="req">*</span>
-          </div>
-          {editing ? (
-            <div className="input locked mono" style={{ display: 'flex', alignItems: 'center', fontWeight: 600 }}>
-              {f.code}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <div
-                data-test="animal-id"
-                className="input mono ellipsis"
-                style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', fontWeight: 600, letterSpacing: '.03em', border: '1.5px solid var(--input)' }}
-              >
-                {f.code}
-              </div>
-              <button
-                type="button"
-                data-test="animal-id-regen"
-                className="btn btn-outline"
-                style={{ height: 46, padding: '0 14px', fontSize: 14, flex: 'none' }}
-                onClick={() => set({ code: newAnimalCode(new Set(k.animals.map((a) => a.code).concat(f.code))) })}
-              >
-                새로 생성
-              </button>
-            </div>
-          )}
-          <div className="hint" style={{ marginTop: 6 }}>
-            {editing ? '등록된 ID는 혈통 연결 때문에 바꿀 수 없어요' : '영문 대문자·숫자 10자리로 자동 생성돼요 · 등록 후에는 바꿀 수 없어요'}
-          </div>
+    <Screen
+      title={editing ? '개체 정보 수정' : '개체 등록'}
+      back={id ? `/animals/${id}` : '/animals'}
+      footer={
+        <div className="foot">
+          <button type="button" className="btn btn-primary" onClick={save} disabled={busy || photoBusy}>
+            {busy ? '저장 중…' : editing ? '수정 완료' : '개체 등록'}
+          </button>
         </div>
-
-        <div>
-          <div className="label">
-            종 <span className="req">*</span>
-          </div>
-          {spLock ? (
-            <>
-              <div className="input locked" style={{ display: 'flex', alignItems: 'center', fontWeight: 600 }}>
-                {f.species}
-              </div>
-              <div className="hint" style={{ marginTop: 6 }}>
-                혈통·산란 기록이 연결된 개체는 종을 바꿀 수 없어요
-              </div>
-            </>
-          ) : (
-            <Seg testId="animal-species" height={38} items={SPECIES_NAMES.map((s) => [s, s] as const)} value={f.species} onChange={pickSp} />
-          )}
-        </div>
-
-        <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-          <label
-            className="ph-stripes"
-            style={{ position: 'relative', width: 88, height: 88, borderRadius: 10, flex: 'none', cursor: 'pointer', fontSize: 12 }}
-          >
-            {photoUrl ? <img src={photoUrl} alt="" /> : <span>+ 사진</span>}
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => {
-                pickPhoto(e.target.files?.[0])
-                e.target.value = ''
-              }}
-              style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
-            />
-          </label>
-          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="label" style={{ marginBottom: 0 }}>
-              대표 사진
-            </div>
-            <div className="hint">{photoBusy ? '사진을 준비하는 중…' : '촬영 또는 앨범에서 선택 · 자르지 않고 큰 사진으로 저장해요'}</div>
+      }
+    >
+      <div className="page">
+        <Field label="대표 사진" hint={<div className="hint">{photoBusy ? '사진을 준비하는 중…' : '자르지 않고 원래 비율로 저장해요'}</div>}>
+          <div className="by">
+            <label className="pic xl pic-add">
+              {photoUrl ? (
+                <img src={photoUrl} alt="" className="cover" />
+              ) : (
+                <>
+                  <Camera size={22} />
+                  사진
+                </>
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                aria-label={photoUrl ? '대표 사진 바꾸기' : '대표 사진 고르기'}
+                onChange={(e) => {
+                  pickPhoto(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
+            </label>
             {photoUrl && (
-              <button
-                type="button"
-                onClick={() => set({ photo: null, photoPath: null })}
-                style={{ fontSize: 12, fontWeight: 600, color: 'var(--warn)', alignSelf: 'flex-start', padding: '4px 0' }}
-              >
+              <button type="button" className="btn btn-danger btn-xs" onClick={() => set({ photo: null, photoPath: null })}>
                 사진 삭제
               </button>
             )}
           </div>
-        </div>
+        </Field>
 
-        <div>
-          <div className="label">이름</div>
+        <Field label="이름">
           <input className="input" value={f.name} maxLength={30} onChange={(e) => set({ name: e.target.value })} placeholder="비워두면 '이름 없음'" />
-        </div>
+        </Field>
 
-        <div>
-          <div className="label">성별</div>
+        <Field label="종" req hint={spLock && <div className="hint">혈통·산란 기록이 연결된 개체는 종을 바꿀 수 없어요</div>}>
+          {spLock ? (
+            <div className="input locked">{f.species}</div>
+          ) : (
+            <Chips wrap items={SPECIES_NAMES.map((s) => [s, s] as const)} value={f.species} onChange={pickSp} testId="animal-species" />
+          )}
+        </Field>
+
+        <Field label="성별">
           <Seg
             items={[
               ['F', '암컷'],
@@ -301,101 +336,113 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
             value={f.sex}
             onChange={(sex) => set({ sex })}
           />
-        </div>
+        </Field>
 
         <div>
-          <div className="label">{spi.morphLbl}</div>
-          <input className="input" value={f.morph} maxLength={60} onChange={(e) => set({ morph: e.target.value })} placeholder={spi.morphPh} />
-          <Chips wrap small style={{ marginTop: 8 }} items={spi.morphs.map((m) => [m, m] as const)} value={f.morph} onChange={(morph) => set({ morph })} />
+          <Field label={spi.morphLbl}>
+            <input className="input" value={f.morph} maxLength={60} onChange={(e) => set({ morph: e.target.value })} placeholder={spi.morphPh} />
+          </Field>
+          <Chips label={`${spi.morphLbl} 고르기`} wrap small style={{ marginTop: 8 }} items={spi.morphs.map((m) => [m, m] as const)} value={f.morph} onChange={(morph) => set({ morph })} />
         </div>
 
-        <div>
-          <div className="label">
-            급여 주기 <span style={{ fontWeight: 400, color: 'var(--muted-2)' }}>· 선택 · 일</span>
-          </div>
+        <Field label="해칭일 · 선택" error={tried && hatchBad && '오늘까지의 날짜로 골라 주세요'} hint={<div className="hint">모르면 비워 두세요</div>}>
+          <input type="date" data-test="animal-hatch" className={`input${tried && hatchBad ? ' bad' : ''}`} value={f.hatch} max={today()} onChange={(e) => set({ hatch: e.target.value })} />
+        </Field>
+
+        <Field
+          label="급여 주기 · 선택 · 일"
+          error={tried && feedBad && '1일에서 60일 사이의 숫자로 적어 주세요'}
+          hint={<div className="hint">정해 두면 주기를 넘긴 개체를 홈에서 알려 주고, 주기의 2배가 지나면 알림을 보내요. 비워 두면 알리지 않아요.</div>}
+        >
           <input
             type="number"
             inputMode="numeric"
             data-test="feed-every"
-            className={`input mono${tried && feedBad ? ' bad' : ''}`}
+            className={`input${tried && feedBad ? ' bad' : ''}`}
             value={f.feedEvery}
             min={1}
             max={60}
             onChange={(e) => set({ feedEvery: e.target.value })}
-            placeholder={`예: ${spi.feed.everyDays} (감수 전 기본값)`}
+            placeholder={`예: ${spi.feed.everyDays}`}
           />
-          <div className="hint" style={{ marginTop: 6 }}>
-            정해 두면 주기를 넘긴 개체를 홈에서 알려 주고, 주기의 2배가 지나면 알림을 보내요. 비워 두면 알리지 않아요.
-          </div>
-        </div>
+        </Field>
 
-        <div>
-          <div className="label">
-            해칭일 <span className="req">*</span>
-          </div>
-          <input type="date" className={`input mono${tried && !f.hatch ? ' bad' : ''}`} value={f.hatch} max={today()} onChange={(e) => set({ hatch: e.target.value })} />
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <div>
-            <div className="label">부 (수컷)</div>
-            <select className="input" value={f.sire} onChange={(e) => set({ sire: e.target.value })}>
-              <option value="">미상 / 선택 안 함</option>
-              {parentOpts('M').map((a) => (
-                <option key={a.id} value={a.id}>
-                  {nm(a)} · {a.code}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <div className="label">모 (암컷)</div>
-            <select className="input" value={f.dam} onChange={(e) => set({ dam: e.target.value })}>
-              <option value="">미상 / 선택 안 함</option>
-              {parentOpts('F').map((a) => (
-                <option key={a.id} value={a.id}>
-                  {nm(a)} · {a.code}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div className="hint" style={{ marginTop: -8 }}>
-          자기 자신과 자손은 부모 목록에서 제외돼요 · 혈통 추적용 부모는 등록 후 상태를 '외부'로 바꿔 두세요
-        </div>
-
-        {pi && (
-          <div className="pair-card" style={{ background: pi.cardBg, borderColor: pi.cardBd, gap: 4 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 13, fontWeight: 600 }}>이 개체의 근친계수</span>
-              <span className="mono" style={{ fontWeight: 600, fontSize: 15, color: pi.msgInk }}>
-                {pi.txt}
-              </span>
+        <section className="sec">
+          <h2 className="h-title">부모</h2>
+          <div className="stack">
+            <div className="duo">
+              <Field label="부 (수컷)">
+                <select className="input" value={f.sire} onChange={(e) => set({ sire: e.target.value })}>
+                  <option value="">미상</option>
+                  {parentOpts('M').map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {nm(a)} · {a.code}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="모 (암컷)">
+                <select className="input" value={f.dam} onChange={(e) => set({ dam: e.target.value })}>
+                  <option value="">미상</option>
+                  {parentOpts('F').map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {nm(a)} · {a.code}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--sub)' }}>부모 관계: {pi.rel}</div>
-            {pi.blocked && (
-              <div className="err">근친 기준을 넘는 부모 조합이에요. 기록은 저장되지만 이 개체는 근친 개체로 남아요.</div>
+            {pi && (
+              <div className={`note${pi.blocked ? ' warn' : ''}`}>
+                <span>
+                  <b>근친계수 {pi.txt}</b> · 부모 관계: {pi.rel}
+                  {pi.blocked && <br />}
+                  {pi.blocked && '근친 기준을 넘는 부모 조합이에요. 저장은 되지만 이 개체는 근친 개체로 남아요.'}
+                </span>
+              </div>
             )}
+            <div className="hint">목록에 없는 부모는 먼저 개체로 등록하고 상태를 ‘외부’로 바꿔 두세요</div>
           </div>
-        )}
+        </section>
 
-        {editing && (
-          <div>
-            <div className="label">상태</div>
-            <Seg
-              items={(['keeping', 'sold', 'dead', 'external'] as const).map((s) => [s, STATUS_LABEL[s]] as const)}
-              value={f.status}
-              onChange={(status) => set({ status })}
-            />
+        <section className="sec">
+          <h2 className="h-title">{editing ? '상태와 ID' : '개체 ID'}</h2>
+          <div className="stack">
+            {editing && (
+              <Field label="상태" hint={unsell && hasCode && <div className="hint">저장하면 아직 받지 않은 분양 코드도 취소돼요</div>}>
+                <Seg
+                  items={(['keeping', 'sold', 'dead', 'external'] as const).map((s) => [s, STATUS_LABEL[s]] as const)}
+                  value={f.status}
+                  onChange={(status) => set({ status })}
+                />
+              </Field>
+            )}
+            <Field
+              label={editing ? '개체 ID' : '자동으로 만든 ID'}
+              hint={<div className="hint">{editing ? '혈통 연결 때문에 바꿀 수 없어요' : '라벨과 분양에 쓰여요. 등록한 뒤에는 바꿀 수 없어요.'}</div>}
+            >
+              {editing ? (
+                <div className="input locked code">{f.code}</div>
+              ) : (
+                <div className="send">
+                  <div data-test="animal-id" className="input locked code">
+                    {f.code}
+                  </div>
+                  <button
+                    type="button"
+                    data-test="animal-id-regen"
+                    className="btn btn-outline"
+                    onClick={() => set({ code: newAnimalCode(new Set(k.animals.map((a) => a.code).concat(f.code))) })}
+                  >
+                    새로 만들기
+                  </button>
+                </div>
+              )}
+            </Field>
           </div>
-        )}
-
-        {tried && !f.hatch && <div className="err">해칭일을 입력해 주세요</div>}
-
-        <button type="button" className="btn btn-primary" onClick={save} disabled={busy || photoBusy}>
-          {busy ? '저장 중…' : editing ? '수정 완료' : '개체 등록'}
-        </button>
+        </section>
       </div>
+      {leave.sheet}
     </Screen>
   )
 }

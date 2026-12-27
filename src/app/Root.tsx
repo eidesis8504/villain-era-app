@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Outlet } from 'react-router'
 import { useViewport } from './layout'
 import { AuthProvider, useAuth } from './auth'
+import { GuardHost } from './guard'
 import { UIProvider } from './ui'
 import Welcome from './Welcome'
 
@@ -56,7 +57,8 @@ function Gate({ children }: { children: ReactNode }) {
     )
   }
   if (!session && !bootError) return <Welcome />
-  if (bootError || !session || profileError || !profile) {
+  // 이미 열린 앱은 뒤에서 프로필을 다시 받다가 실패해도 그대로 둔다 (쓰던 내용이 사라지지 않게)
+  if (!session || !profile) {
     return (
       <FullCenter>
         <div style={{ width: '100%', maxWidth: 400, display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'center' }}>
@@ -89,7 +91,7 @@ function Gate({ children }: { children: ReactNode }) {
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 16, fontWeight: 600 }}>이용이 제한된 계정이에요</div>
           <div className="hint" style={{ marginTop: 6 }}>
-            문의가 필요하면 운영자에게 연락해 주세요
+            문의하거나 계정을 지우려면 <Link to="/support">도움말·문의</Link>에서 운영자에게 연락해 주세요
           </div>
         </div>
       </FullCenter>
@@ -101,7 +103,8 @@ function Gate({ children }: { children: ReactNode }) {
 export function Root() {
   const [splash, setSplash] = useState(() => {
     try {
-      return !sessionStorage.getItem(SPLASH_KEY)
+      // 기기에서 '동작 줄이기'를 켰으면 영상을 보여 주지 않는다
+      return !sessionStorage.getItem(SPLASH_KEY) && !matchMedia('(prefers-reduced-motion: reduce)').matches
     } catch {
       return false
     }
@@ -121,6 +124,7 @@ export function Root() {
         <Gate>
           <Outlet />
         </Gate>
+        <GuardHost />
         {splash && <Splash onDone={endSplash} />}
       </UIProvider>
     </AuthProvider>

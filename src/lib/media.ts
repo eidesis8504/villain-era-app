@@ -1,6 +1,7 @@
 // 사진·동영상 처리와 업로드 (사진은 기기에서 줄여서 올린다 — 무료 저장 용량 1GB 절약)
 import { fitSize, PHOTO_MAX, PHOTO_QUALITY, photoNames, THUMB_MAX, THUMB_QUALITY, thumbPath } from './photo'
 import { supabase, type Bucket } from './supabase'
+import { videoType, withoutLocation } from './video'
 
 function loadImage(file: Blob): Promise<HTMLImageElement> {
   return new Promise((res, rej) => {
@@ -73,10 +74,14 @@ export async function prepareImage(file: File): Promise<MediaDraft> {
 export const VIDEO_MAX_BYTES = 50 * 1024 * 1024
 export const VIDEO_MAX_SEC = 180
 
-export function prepareVideo(file: File): Promise<MediaDraft> {
+export async function prepareVideo(input: File): Promise<MediaDraft> {
+  if (input.type && !/^video\//.test(input.type)) throw new Error('동영상 파일만 올릴 수 있어요')
+  const type = videoType(input)
+  if (!type) throw new Error('MP4·MOV 동영상만 올릴 수 있어요')
+  if (input.size > VIDEO_MAX_BYTES) throw new Error('동영상은 50MB 이하만 올릴 수 있어요')
+  // 공개 주소에 올라가므로 촬영 위치를 먼저 지운다. 아래에서 지운 파일을 열어 보고 그 파일을 올린다
+  const file = await withoutLocation(input, type)
   return new Promise((res, rej) => {
-    if (file.type && !/^video\//.test(file.type)) return rej(new Error('동영상 파일만 올릴 수 있어요'))
-    if (file.size > VIDEO_MAX_BYTES) return rej(new Error('동영상은 50MB 이하만 올릴 수 있어요'))
     const u = URL.createObjectURL(file)
     const v = document.createElement('video')
     v.muted = true
@@ -155,7 +160,10 @@ export const removeAnimalPhoto = (path: string | null | undefined) => removeFile
 
 export async function removeFiles(bucket: Bucket, paths: (string | null | undefined)[]) {
   const list = paths.filter((p): p is string => !!p && !/^https?:/.test(p))
-  if (list.length) await supabase.storage.from(bucket).remove(list)
+  if (!list.length) return
+  const { error } = await supabase.storage.from(bucket).remove(list)
+  // 지우지 못하면 공개 주소에 그대로 남으므로 한 번 더 해 본다
+  if (error) await supabase.storage.from(bucket).remove(list)
 }
 
 export function videoExt(file: Blob) {

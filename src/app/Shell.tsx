@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { Bell, House, MessageCircle, MessagesSquare, PawPrint, Plus } from 'lucide-react'
+import { ArrowDownToLine, Bell, ChartNoAxesColumn, Egg, House, LayoutGrid, ListChecks, Megaphone, MessageCircle, MessagesSquare, Network, PawPrint, Plus, ScanLine, Utensils, Weight } from 'lucide-react'
 import { useChatUnread } from '../data/chat'
 import { useNotifications } from '../data/community'
 import { useChecks, useKeeper, useRefresh, useTodos } from '../data/keeper'
-import { gap, today } from '../lib/date'
+import { gap } from '../lib/date'
 import { supabase } from '../lib/supabase'
 import { todosOn } from '../lib/todo'
 import { trackOpen, trackView } from '../lib/track'
@@ -13,6 +13,7 @@ import { displayName, useAuth } from './auth'
 import { useViewport } from './layout'
 import { isThread, navRoot, type NavRoot } from './nav'
 import { QuickAddSheet } from './QuickAdd'
+import { useToday } from './useToday'
 import { useUI } from './ui'
 
 const NONE: never[] = []
@@ -22,8 +23,8 @@ function useSideCounts() {
   const todos = useTodos().data ?? NONE
   const checks = useChecks().data ?? NONE
   const notifs = useNotifications().data ?? NONE
+  const T = useToday()
   return useMemo(() => {
-    const T = today()
     const done = new Set(checks.filter((c) => c.day === T).map((c) => c.todo_id))
     return {
       owned: k.owned.length,
@@ -34,12 +35,12 @@ function useSideCounts() {
       }).length,
       stale: k.owned.filter((a) => {
         const l = k.lastW(a.id)
-        return !l || gap(l.date, T) > 14
+        return !l || gap(l.date, T) >= 14
       }).length,
       remain: todosOn(todos, T).filter((t) => !done.has(t.id)).length,
       unread: notifs.filter((n) => !n.read_at).length,
     }
-  }, [k, todos, checks, notifs])
+  }, [k, todos, checks, notifs, T])
 }
 
 function Sidebar() {
@@ -48,47 +49,45 @@ function Sidebar() {
   const chatUnread = useChatUnread()
   const nav = useNavigate()
   const loc = useLocation()
-  const item = (to: string, label: string, badge?: number, badgeBg = 'var(--blue)', test?: string) => {
+  // 숫자 색: 파랑은 안 읽은 것, 주황은 챙길 것, 나머지는 회색
+  const item = (to: string, label: string, icon: ReactNode, badge = 0, tone = '', test?: string) => {
     const on = to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(to)
     return (
-      <Link key={to} to={to} className={`side-item${on ? ' on' : ''}`} data-test={test}>
+      <Link key={to} to={to} className={`side-item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} data-test={test}>
+        {icon}
         <span style={{ flex: 1 }}>{label}</span>
-        {!!badge && (
-          <span className="count-badge" style={{ background: badgeBg }}>
-            {badge}
-          </span>
-        )}
+        {badge > 0 && <span className={`count-badge ${tone}`}>{badge}</span>}
       </Link>
     )
   }
   const name = displayName(profile)
   return (
     <nav className="sidebar" data-test="nav">
-      <div className="sidebar-brand" onClick={() => nav('/')}>
+      <Link to="/" className="sidebar-brand">
         VILLAIN ERA
-      </div>
+      </Link>
       <div className="side-group">
         <div className="side-group-title">사육 관리</div>
-        {item('/', '홈')}
-        {item('/animals', '개체', c.owned, 'var(--muted-2)', 'nav-animals')}
-        {item('/lineage', '혈통')}
-        {item('/clutch', '산란', c.incub)}
-        {item('/feedings', '급여', c.feed, 'var(--warn)')}
-        {item('/weights', '체중', c.stale, 'var(--warn)')}
-        {item('/todo', '오늘의 할 일', c.remain)}
+        {item('/', '홈', <House size={20} />)}
+        {item('/animals', '개체', <PawPrint size={20} />, c.owned, '', 'nav-animals')}
+        {item('/todo', '오늘의 할 일', <ListChecks size={20} />, c.remain)}
+        {item('/feedings', '급여', <Utensils size={20} />, c.feed, 'warn')}
+        {item('/weights', '체중', <Weight size={20} />, c.stale, 'warn')}
+        {item('/clutch', '산란', <Egg size={20} />, c.incub)}
+        {item('/lineage', '혈통', <Network size={20} />)}
       </div>
       <div className="side-group">
         <div className="side-group-title">커뮤니티</div>
-        {item('/community', '커뮤니티')}
-        {item('/chat', '채팅', chatUnread, 'var(--warn)', 'nav-chat')}
-        {item('/notices', '공지사항')}
+        {item('/community', '커뮤니티', <MessagesSquare size={20} />)}
+        {item('/chat', '채팅', <MessageCircle size={20} />, chatUnread, 'blue', 'nav-chat')}
+        {item('/notices', '공지사항', <Megaphone size={20} />)}
       </div>
       <div className="side-group">
         <div className="side-group-title">도구</div>
-        {item('/scan', 'QR 스캔')}
-        {item('/transfer', '분양 받기')}
-        {item('/more', '전체')}
-        {isAdmin && item('/admin', '검증 현황')}
+        {item('/scan', 'QR 스캔', <ScanLine size={20} />)}
+        {item('/transfer', '분양 받기', <ArrowDownToLine size={20} />)}
+        {item('/more', '전체', <LayoutGrid size={20} />)}
+        {isAdmin && item('/admin', '검증 현황', <ChartNoAxesColumn size={20} />)}
       </div>
       <div className="side-foot">
         <Avatar name={name} url={profile?.avatar_url} size={36} />
@@ -96,14 +95,14 @@ function Sidebar() {
           <div className="ellipsis" style={{ fontSize: 14, fontWeight: 600 }}>
             {name}
           </div>
-          <div className="ellipsis" style={{ fontSize: 11, color: 'var(--muted)' }}>
+          <div className="ellipsis" style={{ fontSize: 13, color: 'var(--muted)' }}>
             {isAdmin ? '운영자' : '게스트 계정'}
           </div>
         </div>
-        <button type="button" className="bell" aria-label="알림" onClick={() => nav('/alerts')}>
+        <button type="button" className="bell" aria-label={c.unread ? `알림 ${c.unread}개` : '알림'} onClick={() => nav('/alerts')}>
           <Bell size={20} />
           {c.unread > 0 && (
-            <span className="dot-badge" style={{ top: -6, right: -6 }}>
+            <span className="dot-badge" style={{ top: 2, right: 0 }}>
               {c.unread}
             </span>
           )}
@@ -117,7 +116,9 @@ function BottomNav() {
   const loc = useLocation()
   const root = navRoot(loc.pathname)
   const chatUnread = useChatUnread()
-  const [add, setAdd] = useState(false)
+  // 연 화면의 주소를 들고 있다가, 다른 화면으로 옮겨 가면 기록 창을 닫는다
+  const [add, setAdd] = useState<string | null>(null)
+  if (add !== null && add !== loc.pathname) setAdd(null)
   const it = (key: NavRoot, to: string, label: string, icon: ReactNode, badge = 0) => (
     <NavLink to={to} className={`nav-item${root === key ? ' on' : ''}`} data-test={`nav-${key}`} replace={root === key}>
       <span className="nav-glyph">
@@ -137,7 +138,7 @@ function BottomNav() {
         {it('home', '/', '홈', <House size={24} />)}
         {it('animals', '/animals', '개체', <PawPrint size={24} />)}
         {/* 가운데 버튼은 화면 이동이 아니라 기록 시트를 연다 */}
-        <button type="button" className="nav-item nav-add" data-test="nav-add" aria-haspopup="dialog" onClick={() => setAdd(true)}>
+        <button type="button" className="nav-item nav-add" data-test="nav-add" aria-haspopup="dialog" onClick={() => setAdd(loc.pathname)}>
           <span className="nav-plus">
             <Plus size={22} />
           </span>
@@ -146,7 +147,7 @@ function BottomNav() {
         {it('community', '/community', '커뮤니티', <MessagesSquare size={24} />)}
         {it('chat', '/chat', '채팅', <MessageCircle size={24} />, chatUnread)}
       </nav>
-      {add && <QuickAddSheet onClose={() => setAdd(false)} />}
+      {add !== null && <QuickAddSheet onClose={() => setAdd(null)} />}
     </>
   )
 }
@@ -197,7 +198,6 @@ function NotificationWatcher() {
 
 export function AppShell() {
   const { desk } = useViewport()
-  const nav = useNavigate()
   const loc = useLocation()
 
   // 사용 흔적: 앱 열기(하루 1번, 다시 보일 때 날짜가 바뀌었으면 또) + 기록이 남지 않는 화면 보기
@@ -213,24 +213,12 @@ export function AppShell() {
     trackView(loc.pathname)
   }, [loc.pathname])
 
-  // 푸시 알림을 눌렀을 때 서비스워커가 보내는 이동 요청
-  useEffect(() => {
-    if (!('serviceWorker' in navigator)) return
-    const onMsg = (e: MessageEvent) => {
-      if (e.data?.type === 'navigate' && typeof e.data.url === 'string') {
-        const u = new URL(e.data.url)
-        if (u.origin === location.origin) nav(u.pathname + u.search)
-      }
-    }
-    navigator.serviceWorker.addEventListener('message', onMsg)
-    return () => navigator.serviceWorker.removeEventListener('message', onMsg)
-  }, [nav])
-
   return (
     <div className={`frame${desk ? ' desk' : ''}`}>
       {desk && <Sidebar />}
       <div className="frame-main">
-        <Outlet />
+        {/* 같은 화면에서 개체만 바뀌어도(알림을 눌렀을 때 등) 열어 둔 창과 쓰던 값이 따라가지 않게 새로 시작한다 */}
+        <Outlet key={loc.pathname} />
         {!desk && !isThread(loc.pathname) && <BottomNav />}
       </div>
       <NotificationWatcher />

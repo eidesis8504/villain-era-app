@@ -1,7 +1,9 @@
 // 웹 푸시 구독 (서버 예약 발송은 Supabase pg_cron + push-dispatch 함수가 담당)
 import { supabase } from './supabase'
 
-export const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent)
+// iPadOS 사파리는 맥과 같은 이름을 보내므로 터치 지원으로 구분한다
+export const isIOS = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 export const isStandalone = () =>
   window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
 
@@ -11,7 +13,7 @@ export function pushSupport(): { ok: boolean; reason: string } {
     return {
       ok: false,
       reason: isIOS()
-        ? 'iPhone은 공유 › 홈 화면에 추가한 뒤 그 앱에서 켤 수 있어요 (iOS 16.4 이상)'
+        ? '아이폰·아이패드는 공유 › 홈 화면에 추가한 뒤 그 앱에서 켤 수 있어요 (iOS 16.4 이상)'
         : '이 브라우저는 알림을 지원하지 않아요',
     }
   }
@@ -40,6 +42,38 @@ export async function currentSubscription() {
   return reg ? reg.pushManager.getSubscription() : null
 }
 
+async function saveSubscription(sub: PushSubscription) {
+  const j = sub.toJSON()
+  const { error } = await supabase.rpc('save_push_subscription', {
+    p_endpoint: sub.endpoint,
+    p_p256dh: j.keys?.p256dh ?? '',
+    p_auth: j.keys?.auth ?? '',
+    p_ua: navigator.userAgent,
+  })
+  if (error) throw new Error('알림 구독을 저장하지 못했어요')
+}
+
+// 계정을 지우고 다시 시작하거나 다른 계정으로 바꾸면 브라우저 구독은 남고 서버 기록만 사라진다.
+// 그럴 때 지금 계정으로 다시 저장한다. 돌려주는 값: 이 계정이 이 기기에서 알림을 받는지
+export async function syncPush(): Promise<boolean> {
+  const sub = await currentSubscription()
+  if (!sub || Notification.permission !== 'granted') return false
+  const { data, error } = await supabase.from('push_subscriptions').select('endpoint').eq('endpoint', sub.endpoint).maybeSingle()
+  if (error || data) return true
+  // 다른 기기에서 '연결 끊기'를 한 로그인은 한 시간쯤 더 살아 있다. 그동안 다시 등록하지 않는다
+  if ((await supabase.auth.getUser()).error) return false
+  await saveSubscription(sub)
+  return true
+}
+
+// 다른 기기 연결을 끊을 때: 이 기기 것을 뺀 구독을 지워 끊은 기기에 알림이 가지 않게 한다
+export async function dropOtherPushes(uid: string) {
+  const sub = await currentSubscription()
+  const mine = supabase.from('push_subscriptions').delete().eq('user_id', uid)
+  const { error } = await (sub ? mine.neq('endpoint', sub.endpoint) : mine)
+  if (error) throw error
+}
+
 export async function enablePush() {
   const sup = pushSupport()
   if (!sup.ok) throw new Error(sup.reason)
@@ -52,15 +86,15 @@ export async function enablePush() {
   if (!sub) {
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(key) })
   }
-  const j = sub.toJSON()
-  const { error: e2 } = await supabase.rpc('save_push_subscription', {
-    p_endpoint: sub.endpoint,
-    p_p256dh: j.keys?.p256dh ?? '',
-    p_auth: j.keys?.auth ?? '',
-    p_ua: navigator.userAgent,
-  })
-  if (e2) throw new Error('알림 구독을 저장하지 못했어요')
+  await saveSubscription(sub)
   return sub
+}
+
+// 계정 연결이 끊긴 기기: 서버 기록은 지울 수 없으니 브라우저 구독을 없앤다 (다음 발송 때 서버가 정리한다)
+export function leavePush() {
+  currentSubscription()
+    .then((s) => s?.unsubscribe())
+    .catch(() => undefined)
 }
 
 export async function disablePush() {

@@ -18,14 +18,9 @@ export type PairInfo = {
   txt: string
   blocked: boolean
   verdict: '차단' | '주의' | '가능'
-  vBg: string
-  vInk: string
   rel: string
   common: string
   msg: string
-  msgInk: string
-  cardBg: string
-  cardBd: string
 }
 
 export class Lineage {
@@ -178,14 +173,15 @@ export class Lineage {
     const sf = spOf(this.A(f))
     const xs = sm !== sf
     const bl = xs || c > limit + 1e-9
+    // 부모가 비어 있으면 '공통 조상이 없다'고 단정할 수 없다
+    const unsure = c === 0 && [m, f].some((x) => !this.A(x)?.sire_id || !this.A(x)?.dam_id)
+    const rel = this.rel(m, f, c)
     return {
       coi: c,
       txt: c.toFixed(2) + '%',
       blocked: bl,
       verdict: bl ? '차단' : c > 0 ? '주의' : '가능',
-      vBg: bl ? '#B4540A' : c > 0 ? '#FBEADB' : '#E6EDF7',
-      vInk: bl ? '#fff' : c > 0 ? '#B4540A' : '#0148AB',
-      rel: xs ? `다른 종 (${sm} × ${sf})` : this.rel(m, f, c),
+      rel: xs ? `다른 종 (${sm} × ${sf})` : unsure && rel === '혈연 없음' ? '확인된 혈연 없음' : rel,
       common: near.length ? near.map((x) => this.label(x)).join(', ') : '없음',
       msg: xs
         ? '종이 달라 페어링할 수 없어요'
@@ -193,10 +189,9 @@ export class Lineage {
           ? `기준 ${limit}% 초과 — 페어링이 차단돼요`
           : c > 0
             ? `기준 ${limit}% 이하 — 가능하지만 기록을 확인하세요`
-            : '공통 조상이 없어요 — 페어링 가능',
-      msgInk: bl ? '#B4540A' : c > 0 ? '#7A4513' : '#0148AB',
-      cardBg: bl ? '#FBEADB' : '#fff',
-      cardBd: bl ? '#F0C9A6' : '#E6E3DC',
+            : unsure
+              ? '등록된 혈통에서는 공통 조상이 없어요 · 부모 미등록'
+              : '공통 조상이 없어요 — 페어링 가능',
     }
   }
 }

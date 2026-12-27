@@ -93,7 +93,6 @@ export function MessageList({
 export function RoomItem({
   name,
   badge,
-  badgeBg,
   hz,
   avatarUrl,
   note,
@@ -104,7 +103,6 @@ export function RoomItem({
 }: {
   name: string
   badge?: string | null
-  badgeBg?: string
   // 등급 점수 (넘기면 등급 배지를 붙인다)
   hz?: number | null
   avatarUrl?: string | null
@@ -117,28 +115,18 @@ export function RoomItem({
 }) {
   return (
     <button type="button" className="row chat-room" data-test="chat-room" data-unread={unread ? '1' : '0'} onClick={onClick}>
-      <Avatar name={name} url={avatarUrl} size={44} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <span className="ellipsis" style={{ fontSize: 16, lineHeight: '22px', fontWeight: 600 }}>
-            {name}
-          </span>
-          {badge && (
-            <span className="tag dark" style={{ background: badgeBg }}>
-              {badge}
-            </span>
-          )}
+      <Avatar name={name} url={avatarUrl} size={48} />
+      <div className="grow">
+        <div className="post-who">
+          <b className="ellipsis">{name}</b>
+          {badge && <span className="tag dark">{badge}</span>}
           {typeof hz === 'number' && <TierBadge hz={hz} />}
         </div>
-        {note && (
-          <div className="micro ellipsis">{note}</div>
-        )}
-        <div className="ellipsis" style={{ fontSize: 14, lineHeight: '20px', color: unread ? 'var(--ink)' : 'var(--muted)', fontWeight: unread ? 500 : 400 }}>
-          {preview}
-        </div>
+        {note && <div className="meta ellipsis">{note}</div>}
+        <div className="chat-pv ellipsis">{preview}</div>
       </div>
-      <div style={{ flex: 'none', alignSelf: 'flex-start', paddingTop: 3, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
-        <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--muted)' }}>{time}</span>
+      <div className="chat-side">
+        <span>{time}</span>
         {unread && <span className="chat-dot" role="img" aria-label="안 읽음" />}
       </div>
     </button>

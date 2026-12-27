@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useUI } from '../app/ui'
 import { errMsg, supabase } from '../lib/supabase'
 import { APP_VERSION } from '../lib/version'
-import { Chips, Sheet } from '../ui/kit'
+import { Chips, Field, Sheet } from '../ui/kit'
 
 const KINDS = ['불편해요', '제안', '좋아요', '기타'] as const
 type Kind = (typeof KINDS)[number]
@@ -34,27 +34,24 @@ export function FeedbackSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet title="의견 보내기" onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="hint" style={{ fontSize: 13 }}>
-          VILLAIN ERA는 베타 기간이에요. 불편한 점, 있었으면 하는 기능, 좋았던 점을 편하게 알려 주세요.
-        </div>
-        <Chips wrap items={KINDS.map((k) => [k, k] as const)} value={kind} onChange={setKind} />
-        <div>
+      <div className="stack">
+        <div className="lead">VILLAIN ERA는 베타 기간이에요. 불편한 점, 있었으면 하는 기능, 좋았던 점을 편하게 알려 주세요.</div>
+        <Field label="의견 종류">
+          <Chips wrap items={KINDS.map((k) => [k, k] as const)} value={kind} onChange={setKind} />
+        </Field>
+        <Field label={`내용 · ${body.length}/${MAX}`}>
           <textarea
             data-test="feedback-body"
             className="input"
-            style={{ height: 140, fontSize: 15, lineHeight: 1.5, padding: 12 }}
+            rows={5}
             value={body}
             maxLength={MAX}
             onChange={(e) => setBody(e.target.value.slice(0, MAX))}
             placeholder="예: 급여 기록을 여러 마리 한 번에 하고 싶어요"
           />
-          <div className="hint" style={{ textAlign: 'right' }}>
-            {body.length}/{MAX}
-          </div>
-        </div>
+        </Field>
         <button type="button" data-test="feedback-send" className="btn btn-primary" onClick={send} disabled={!ok || busy}>
-          {busy ? '보내는 중…' : '보내기'}
+          {busy ? '보내는 중…' : '의견 보내기'}
         </button>
       </div>
     </Sheet>

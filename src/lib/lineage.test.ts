@@ -49,7 +49,16 @@ describe('lineage', () => {
     const pi = L.pairInfo('0245', '0104', 6.25)!
     expect(pi.coi).toBe(0)
     expect(pi.verdict).toBe('가능')
+    // 부모가 등록되지 않았으면 단정하지 않는다
+    expect(pi.rel).toBe('확인된 혈연 없음')
+    expect(pi.msg).toBe('등록된 혈통에서는 공통 조상이 없어요 · 부모 미등록')
+  })
+
+  it('두 개체의 부모가 모두 등록돼 있으면 공통 조상이 없다고 말한다', () => {
+    const L4 = new Lineage([A('p1', 'M'), A('p2', 'F'), A('p3', 'M'), A('p4', 'F'), A('s', 'M', 'p1', 'p2'), A('d', 'F', 'p3', 'p4')])
+    const pi = L4.pairInfo('s', 'd', 6.25)!
     expect(pi.rel).toBe('혈연 없음')
+    expect(pi.msg).toBe('공통 조상이 없어요 — 페어링 가능')
   })
 
   it('조부모-손주는 12.5%', () => {

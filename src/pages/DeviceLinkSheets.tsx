@@ -14,6 +14,7 @@ import {
   normalizeCode,
   revokeLinkCodes,
 } from '../lib/deviceLink'
+import { dropOtherPushes } from '../lib/push'
 import { supabase } from '../lib/supabase'
 import { Sheet, Spinner } from '../ui/kit'
 
@@ -21,8 +22,6 @@ const NOT_EMPTY =
   '이 기기에 기록이 있어 불러올 수 없어요. 이 기기 기록이 필요 없다면 전체 › 계정과 기록 삭제 후 처음 화면에서 불러와 주세요.'
 
 const messageOf = (e: unknown) => (e instanceof LinkError ? e.message : linkErrorMessage('server'))
-
-const noteStyle = { fontSize: 13, lineHeight: 1.7, color: 'var(--sub)', margin: 0, paddingLeft: 18 } as const
 
 // 코드 입력 (처음 화면·전체 공용). 제출 중·성공 뒤에는 잠가 두 번 보내지 않는다.
 function CodeForm({ onSubmit }: { onSubmit: (code: string) => Promise<void> }) {
@@ -56,30 +55,32 @@ function CodeForm({ onSubmit }: { onSubmit: (code: string) => Promise<void> }) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <input
-        data-test="code-input"
-        className="input mono"
-        style={{ fontSize: 22, letterSpacing: '.12em', textAlign: 'center' }}
-        value={formatCode(normalizeCode(value))}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && submit()}
-        placeholder="XXXX-XXXX"
-        aria-label="연결 코드"
-        autoCapitalize="characters"
-        autoComplete="one-time-code"
-        autoCorrect="off"
-        spellCheck={false}
-        disabled={busy}
-      />
+    <div className="stack">
+      <div>
+        <input
+          data-test="code-input"
+          className={`input code big-code${err ? ' bad' : ''}`}
+          value={formatCode(normalizeCode(value))}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && submit()}
+          placeholder="XXXX-XXXX"
+          aria-label="연결 코드"
+          aria-invalid={!!err || undefined}
+          autoCapitalize="characters"
+          autoComplete="one-time-code"
+          autoCorrect="off"
+          spellCheck={false}
+          disabled={busy}
+        />
+        {err && (
+          <div className="field-err" data-test="code-error" role="alert">
+            {err}
+          </div>
+        )}
+      </div>
       <button type="button" data-test="code-submit" className="btn btn-primary" onClick={submit} disabled={!ready || busy}>
-        {busy ? '불러오는 중…' : '불러오기'}
+        {busy ? '불러오는 중…' : '기록 불러오기'}
       </button>
-      {err && (
-        <div className="err" data-test="code-error" style={{ textAlign: 'center' }}>
-          {err}
-        </div>
-      )}
     </div>
   )
 }
@@ -96,10 +97,8 @@ export function EnterCodeSheet({
 }) {
   return (
     <Sheet title={title} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="hint" style={{ fontSize: 13 }}>
-          쓰던 기기에서 전체 › 다른 기기에서 이어 쓰기를 열면 코드가 보여요
-        </div>
+      <div className="stack">
+        <div className="lead">쓰던 기기에서 전체 › 다른 기기에서 이어 쓰기를 열면 코드가 보여요</div>
         <CodeForm onSubmit={onSubmit} />
       </div>
     </Sheet>
@@ -161,40 +160,25 @@ function CodeView() {
 
   return (
     <>
-      <div className="hint" style={{ fontSize: 13 }}>
-        새 기기에서 ‘이미 쓰던 기록이 있어요’를 누르고 이 코드를 입력하세요
-      </div>
+      <div className="lead">새 기기에서 ‘이미 쓰던 기록이 있어요’를 누르고 이 코드를 입력하세요</div>
       {/* 만드는 중·만료·표시 모두 같은 높이로 그려 아래 메뉴가 밀리지 않게 한다(누르려던 줄이 바뀌지 않도록) */}
-      <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-        <div
-          data-test={issued && !expired ? 'link-code' : undefined}
-          className="mono"
-          style={{
-            fontSize: 30,
-            fontWeight: 600,
-            letterSpacing: '.14em',
-            color: issued && !expired ? undefined : 'var(--muted-2)',
-            textDecoration: expired ? 'line-through' : undefined,
-          }}
-        >
+      <div className="code-box">
+        <div data-test={issued && !expired ? 'link-code' : undefined} className={`code${issued && !expired ? '' : ' muted'}`} style={{ textDecoration: expired ? 'line-through' : undefined }}>
           {issued ? formatCode(issued.code) : '····-····'}
         </div>
-        <div data-test="link-remaining" className="hint">
+        <div data-test="link-remaining" className="meta">
           {!issued ? (busy ? '코드를 만드는 중…' : '코드를 만들지 못했어요') : expired ? '코드가 만료됐어요' : `${formatRemaining(left)} 남음`}
         </div>
-        <button
-          type="button"
-          data-test="link-copy"
-          className="btn btn-outline"
-          onClick={copy}
-          disabled={!issued || expired}
-          style={{ width: '100%' }}
-        >
-          복사
-        </button>
-        {err && <div className="err">{err}</div>}
       </div>
-      <ul style={noteStyle}>
+      {err && (
+        <div className="err" role="alert">
+          {err}
+        </div>
+      )}
+      <button type="button" data-test="link-copy" className="btn btn-primary" onClick={copy} disabled={!issued || expired}>
+        코드 복사
+      </button>
+      <ul className="ul hint">
         <li>한 번만 쓸 수 있고 10분 뒤 사라져요</li>
         <li>이 코드를 아는 사람은 내 기록을 볼 수 있어요. 다른 사람에게 보여 주지 마세요</li>
       </ul>
@@ -231,13 +215,13 @@ function LoadView() {
     )
   if (!empty.data)
     return (
-      <div data-test="link-not-empty" style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--sub)' }}>
+      <div data-test="link-not-empty" className="lead">
         {NOT_EMPTY}
       </div>
     )
   return (
     <>
-      <div className="hint" style={{ fontSize: 13 }}>
+      <div className="lead">
         쓰던 기기에서 받은 코드를 넣으면, 이 기기는 그 계정으로 바뀌어요. 이 기기의 빈 계정은 지워져요.
       </div>
       <CodeForm onSubmit={switchAccount} />
@@ -247,6 +231,7 @@ function LoadView() {
 
 function RevokeView({ onDone }: { onDone: () => void }) {
   const ui = useUI()
+  const { uid } = useAuth()
   const [busy, setBusy] = useState(false)
   const run = async () => {
     if (busy) return
@@ -255,6 +240,7 @@ function RevokeView({ onDone }: { onDone: () => void }) {
       await revokeLinkCodes()
       const { error } = await supabase.auth.signOut({ scope: 'others' })
       if (error) throw error
+      await dropOtherPushes(uid!)
       ui.toast('다른 기기 연결을 끊었어요')
       onDone()
     } catch (e) {
@@ -264,14 +250,13 @@ function RevokeView({ onDone }: { onDone: () => void }) {
   }
   return (
     <>
-      <div style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--sub)' }}>
+      <div className="lead">
         이 기기를 뺀 다른 기기에서 모두 로그아웃돼요. 다른 기기는 최대 1시간 안에 처음 화면으로 돌아가요.
       </div>
       <button
         type="button"
         data-test="link-revoke-confirm"
-        className="btn"
-        style={{ background: 'var(--warn)', color: '#fff' }}
+        className="btn btn-danger on"
         onClick={run}
         disabled={busy}
       >
@@ -291,19 +276,19 @@ const TITLES = {
 export function DeviceLinkSheet({ onClose }: { onClose: () => void }) {
   const [view, setView] = useState<keyof typeof TITLES>('code')
   const row = (label: string, test: string, to: keyof typeof TITLES) => (
-    <div className="list-row" data-test={test} onClick={() => setView(to)} style={{ padding: '14px 0', cursor: 'pointer' }}>
-      <span style={{ fontSize: 15, fontWeight: 500, flex: 1 }}>{label}</span>
+    <button type="button" className="row" data-test={test} onClick={() => setView(to)}>
+      <span className="row-t grow">{label}</span>
       <ChevronRight size={18} className="chev" />
-    </div>
+    </button>
   )
   return (
     <Sheet title={TITLES[view]} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className="stack">
         {view === 'code' && <CodeView />}
         {view === 'load' && <LoadView />}
         {view === 'revoke' && <RevokeView onDone={onClose} />}
         {view === 'code' ? (
-          <div className="list-card" style={{ padding: '0 16px' }}>
+          <div className="rows">
             {row('다른 기기의 기록을 이 기기로 불러오기', 'link-load', 'load')}
             {row('다른 기기 모두 연결 끊기', 'link-revoke', 'revoke')}
           </div>

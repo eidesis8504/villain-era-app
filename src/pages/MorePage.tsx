@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { Award, Ban, Bell, ChartColumn, ChevronRight, CircleHelp, LogIn, Megaphone, ScanLine, Send, Shield, Smartphone, Trash2, UserRound } from 'lucide-react'
+import { ArrowDownToLine, Award, Ban, Bell, ChartColumn, ChevronRight, CircleHelp, Megaphone, ScanLine, Send, Shield, Smartphone, Trash2, UserRound } from 'lucide-react'
 import { badgeOf, displayName, useAuth, useMe, type Profile } from '../app/auth'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
@@ -64,82 +64,60 @@ function ProfileSheet({ profile, onClose }: { profile: Profile; onClose: () => v
 
   return (
     <Sheet title="프로필 편집" onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <Avatar name={name || '사'} url={shown} size={84} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-            <label className="btn btn-primary" style={{ height: 44, fontSize: 14, cursor: 'pointer' }}>
-              {shown ? '사진 변경' : '사진 추가'}
-              <input
-                data-test="profile-photo"
-                type="file"
-                accept="image/*"
-                style={{ display: 'none' }}
-                onChange={async (e) => {
-                  const f = e.target.files?.[0]
-                  e.target.value = ''
-                  if (!f) return
-                  try {
-                    const blob = await squareImage(f, 320)
-                    setPhoto({ blob, url: URL.createObjectURL(blob) })
-                  } catch (err) {
-                    ui.toast(errMsg(err, '사진을 읽을 수 없어요'), 'warn')
-                  }
-                }}
-              />
-            </label>
-            {shown && (
-              <button
-                type="button"
-                className="btn btn-plain"
-                style={{ height: 44, fontSize: 14, color: 'var(--warn)' }}
-                onClick={() => {
-                  setPhoto(null)
-                  setPhotoUrl(null)
-                }}
-              >
-                사진 삭제
-              </button>
-            )}
-          </div>
+      <div className="stack">
+        <div className="by">
+          <Avatar name={name || '사'} url={shown} size={76} />
+          <label className="btn btn-outline btn-xs">
+            {shown ? '사진 변경' : '사진 추가'}
+            <input
+              data-test="profile-photo"
+              type="file"
+              accept="image/*"
+              onChange={async (e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (!f) return
+                try {
+                  const blob = await squareImage(f, 320)
+                  setPhoto({ blob, url: URL.createObjectURL(blob) })
+                } catch (err) {
+                  ui.toast(errMsg(err, '사진을 읽을 수 없어요'), 'warn')
+                }
+              }}
+            />
+          </label>
+          {shown && (
+            <button
+              type="button"
+              className="btn btn-danger btn-xs"
+              onClick={() => {
+                setPhoto(null)
+                setPhotoUrl(null)
+              }}
+            >
+              사진 삭제
+            </button>
+          )}
         </div>
         <Field label="닉네임" error={tried && !nOk && '닉네임은 2–12자로 입력해 주세요'}>
-          <input
-            data-test="profile-name"
-            className={`input${tried && !nOk ? ' bad' : ''}`}
-            style={{ height: 48 }}
-            value={name}
-            maxLength={12}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="닉네임 (2–12자)"
-          />
+          <input data-test="profile-name" className={`input${tried && !nOk ? ' bad' : ''}`} value={name} maxLength={12} onChange={(e) => setName(e.target.value)} placeholder="2–12자" />
         </Field>
-        <Field
-          label={
-            <>
-              소개 <span style={{ fontWeight: 400, color: 'var(--muted-2)' }}>· 선택 · {bio.length}/60</span>
-            </>
-          }
-        >
+        <Field label={`소개 · 선택 · ${bio.length}/60`}>
           <textarea
             data-test="profile-bio"
             className="input"
-            style={{ height: 76, fontSize: 15, lineHeight: 1.5 }}
+            rows={2}
             value={bio}
             maxLength={60}
             onChange={(e) => setBio(e.target.value.slice(0, 60))}
             placeholder="예: 크레스티드게코 7마리 · 릴리화이트 라인 브리딩"
           />
         </Field>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F3F1EB', borderRadius: 10, padding: '12px 14px' }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--sub)' }}>회원 구분</span>
-          {badge ? (
-            <span className="tag dark" style={{ fontSize: 12, padding: '3px 9px', borderRadius: 6 }}>
-              {badge}
-            </span>
-          ) : (
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>일반 회원</span>
-          )}
+        <div className="sec-h">
+          <span className="label" style={{ margin: 0 }}>
+            회원 구분
+          </span>
+          {badge ? <span className="tag dark">{badge}</span> : <span className="meta">일반 회원</span>}
         </div>
         <button type="button" data-test="profile-save" className="btn btn-primary" onClick={save} disabled={busy}>
           {busy ? '저장 중…' : '저장'}
@@ -167,23 +145,22 @@ function AdminCodeSheet({ onClose }: { onClose: () => void }) {
   }
   return (
     <Sheet title="관리자 코드" onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="hint">운영자에게 받은 코드를 입력하면 이 계정에 운영자 권한(공지 작성 등)이 적용돼요.</div>
-        <input
-          className="input mono"
-          aria-label="관리자 코드"
-          style={{ letterSpacing: '.08em', fontWeight: 600 }}
-          value={code}
-          maxLength={16}
-          onChange={(e) => {
-            setCode(e.target.value.toUpperCase())
-            setErr('')
-          }}
-          placeholder="코드 8자리"
-        />
-        {err && <div className="err">{err}</div>}
+      <div className="stack">
+        <div className="lead">운영자에게 받은 코드를 입력하면 이 계정에 운영자 권한(공지 작성 등)이 적용돼요.</div>
+        <Field label="관리자 코드" error={err}>
+          <input
+            className={`input code${err ? ' bad' : ''}`}
+            value={code}
+            maxLength={16}
+            onChange={(e) => {
+              setCode(e.target.value.toUpperCase())
+              setErr('')
+            }}
+            placeholder="코드 8자리"
+          />
+        </Field>
         <button type="button" className="btn btn-primary" onClick={apply} disabled={busy || code.trim().length < 4}>
-          적용
+          권한 적용
         </button>
       </div>
     </Sheet>
@@ -277,7 +254,7 @@ export default function MorePage() {
   ]
   const tools = [
     row('scan', 'QR 스캔', '', () => nav('/scan'), <ScanLine size={20} />),
-    row('transfer', '분양 받기', '코드 입력', () => nav('/transfer'), <LogIn size={20} />),
+    row('transfer', '분양 받기', '코드 입력', () => nav('/transfer'), <ArrowDownToLine size={20} />),
   ]
   const groups: [string, ReturnType<typeof row>[]][] = [
     [
@@ -316,35 +293,36 @@ export default function MorePage() {
 
   return (
     <Screen title="전체" back="/">
-      <div className="page" style={{ gap: 0 }}>
-        <div data-test="profile-card" className="row" style={{ paddingTop: 8 }} onClick={() => setSheet('profile')}>
-          <Avatar name={displayName(profile)} url={profile.avatar_url} size={56} />
-          <div className="grow">
-            <div className="nm" style={{ fontSize: 18, lineHeight: '26px', alignItems: 'center' }}>
-              <span>{displayName(profile)}</span>
-              {badge && <span className="tag dark">{badge}</span>}
-              {!isAdmin && <TierBadge hz={profile.hz} />}
-            </div>
-            {profile.bio && <div style={{ fontSize: 13, color: 'var(--sub)', marginTop: 2, overflowWrap: 'anywhere' }}>{profile.bio}</div>}
-            <div className="meta">
-              사육 중 {k.loading || k.error ? '-' : k.owned.length}마리 · 작성 글 {posts ?? '-'}
-            </div>
-          </div>
-          <span className="btn btn-outline btn-xs">편집</span>
-        </div>
-
-        <div className="rows" style={{ marginTop: 8 }}>
+      <div className="page more">
+        <div className="rows">
+          <button type="button" data-test="profile-card" className="row" onClick={() => setSheet('profile')}>
+            <Avatar name={displayName(profile)} url={profile.avatar_url} size={56} />
+            <span className="grow">
+              <span className="post-who">
+                <b className="ellipsis">{displayName(profile)}</b>
+                {badge && <span className="tag dark">{badge}</span>}
+                {!isAdmin && <TierBadge hz={profile.hz} />}
+              </span>
+              {profile.bio && <span className="row-x">{profile.bio}</span>}
+              <span className="meta">
+                사육 중 {k.loading || k.error ? '-' : k.owned.length}마리 · 작성 글 {posts ?? '-'}
+              </span>
+            </span>
+            <ChevronRight size={18} className="chev" />
+          </button>
           {top}
         </div>
 
-        <div className="grp">도구</div>
-        <div className="rows">{tools}</div>
+        <section>
+          <h2 className="grp">도구</h2>
+          <div className="rows">{tools}</div>
+        </section>
 
-        <div className="grp">설정</div>
-        <div className="rows">
-          <div className="row" style={{ display: 'block', cursor: 'default' }}>
-            <div className="row-t">근친 페어링 차단 기준 (COI 초과)</div>
-            <div style={{ marginTop: 8 }}>
+        <section>
+          <h2 className="grp">설정</h2>
+          <div className="rows">
+            <div className="row set">
+              <div className="row-t">근친 페어링 차단 기준</div>
               <Seg
                 label="근친 페어링 차단 기준"
                 items={[
@@ -355,43 +333,39 @@ export default function MorePage() {
                 value={Number(profile.coi_limit)}
                 onChange={(v) => update({ coi_limit: v })}
               />
+              <div className="meta">근친계수(COI)가 이 값을 넘으면 막아요. 6.25%는 사촌, 12.5%는 이복 남매 수준이에요.</div>
             </div>
-            <div className="meta" style={{ marginTop: 8 }}>
-              6.25% = 사촌 간 페어링 수준 · 12.5% = 이복 남매 수준
-            </div>
-          </div>
-          <div className="row" style={{ cursor: 'default' }}>
-            <div className="grow">
-              <div className="row-t">할 일 사전 알림</div>
-              <div className="meta">설정한 시간 전에 알림함 · 배너 · 기기 알림으로 알려줘요</div>
-            </div>
-            <Toggle label="할 일 알림" on={profile.todo_alarm} onClick={() => update({ todo_alarm: !profile.todo_alarm })} />
-          </div>
-          <div className="row" style={{ cursor: 'default' }}>
-            {isNative() ? (
+            <div className="row">
               <div className="grow">
-                <div className="row-t">기기 알림</div>
-                <div className="meta">스토어 앱의 기기 알림은 정식 버전에서 지원해요 · 알림함과 앱 안 배너로는 계속 알려 드려요</div>
+                <div className="row-t">할 일 사전 알림</div>
+                <div className="meta">설정한 시간 전에 알림함 · 배너 · 기기 알림으로 알려줘요</div>
               </div>
-            ) : (
-              <PushToggle />
-            )}
+              <Toggle label="할 일 알림" on={profile.todo_alarm} onClick={() => update({ todo_alarm: !profile.todo_alarm })} />
+            </div>
+            <div className="row">
+              {isNative() ? (
+                <div className="grow">
+                  <div className="row-t">기기 알림</div>
+                  <div className="meta">스토어 앱의 기기 알림은 정식 버전에서 지원해요 · 알림함과 앱 안 배너로는 계속 알려 드려요</div>
+                </div>
+              ) : (
+                <PushToggle />
+              )}
+            </div>
           </div>
-        </div>
+        </section>
 
         {groups.map(([title, items]) => (
-          <div key={title}>
-            <div className="grp">{title}</div>
+          <section key={title}>
+            <h2 className="grp">{title}</h2>
             <div className="rows">{items}</div>
-          </div>
+          </section>
         ))}
 
-        <p className="meta" style={{ margin: '28px 0 0', lineHeight: 1.7 }}>
+        <p className="hint">
           VILLAIN ERA {APP_VERSION} · 게스트 계정
           <br />
-          기록은 서버에 저장돼요 · 다른 기기에서도 쓰려면 ‘다른 기기에서 이어 쓰기’
-          <br />
-          이 기기 데이터를 지우기 전에 다른 기기에 연결해 두세요
+          기록은 서버에 저장돼요. 이 기기의 데이터를 지우기 전에 ‘다른 기기에서 이어 쓰기’로 연결해 두세요.
         </p>
       </div>
       {sheet === 'profile' && <ProfileSheet profile={profile} onClose={() => setSheet(null)} />}

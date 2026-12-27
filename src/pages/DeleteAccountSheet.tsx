@@ -33,10 +33,10 @@ export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet title="계정과 기록 삭제" onClose={busy ? () => undefined : onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ fontSize: 14, lineHeight: 1.7, color: 'var(--sub)' }}>
+      <div className="stack">
+        <div className="lead">
           이 기기의 게스트 계정과 아래 기록이 모두 지워지고 <b>되돌릴 수 없어요.</b>
-          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+          <ul className="ul">
             <li>개체·체중·급여·건강·번식·할 일 기록</li>
             <li>올린 사진과 동영상</li>
             <li>내가 쓴 글·댓글(다른 사람 글에 단 댓글 포함)과 좋아요</li>
@@ -57,8 +57,7 @@ export function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           data-test="delete-account"
-          className="btn"
-          style={{ background: ok ? 'var(--warn)' : 'var(--disabled)', color: '#fff' }}
+          className="btn btn-danger on"
           onClick={run}
           disabled={!ok || busy}
         >

@@ -1,12 +1,13 @@
 // 글·댓글·대화의 메뉴: 채팅 보내기, 신고, 작성자 신고, 차단 (내 글이면 삭제)
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { ChevronRight } from 'lucide-react'
 import { useUI } from '../app/ui'
 import { openDm, reportChat } from '../data/chat'
 import { useRefresh } from '../data/keeper'
 import { blockUser, REPORT_REASONS, reportContent, type ReportKind, type ReportReason } from '../data/safety'
 import { errMsg } from '../lib/supabase'
-import { Chips, Sheet } from '../ui/kit'
+import { Chips, Field, Sheet } from '../ui/kit'
 
 // postId: 글·댓글 메뉴에서 대화를 시작할 때 대화 위에 붙일 글
 type Target = { kind: 'post' | 'comment' | 'chat'; id: string; authorId: string; authorName: string; postId?: string }
@@ -82,18 +83,13 @@ export function ContentMenu({
     const isUser = step === 'report-user'
     return (
       <Sheet title={isUser ? `회원 신고 · ${target.authorName}` : `${what} 신고`} onClose={onClose}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="label">신고 이유</div>
-          <Chips wrap label="신고 이유" items={REPORT_REASONS} value={reason ?? ('' as ReportReason)} onChange={setReason} />
-          <textarea
-            className="input"
-            aria-label="자세한 내용"
-            style={{ height: 80, fontSize: 15, lineHeight: 1.5, padding: 10 }}
-            value={note}
-            maxLength={300}
-            onChange={(e) => setNote(e.target.value.slice(0, 300))}
-            placeholder="자세한 내용 (선택)"
-          />
+        <div className="stack">
+          <Field label="신고 이유">
+            <Chips wrap items={REPORT_REASONS} value={reason ?? ('' as ReportReason)} onChange={setReason} />
+          </Field>
+          <Field label="자세한 내용 · 선택">
+            <textarea className="input" rows={3} value={note} maxLength={300} onChange={(e) => setNote(e.target.value.slice(0, 300))} />
+          </Field>
           <div className="hint" data-test="report-hint">
             {chat && !isUser
               ? '신고하면 운영자가 이 대화의 내용을 확인해요. 신고가 처리된 뒤에는 운영자가 다시 볼 수 없어요.'
@@ -116,23 +112,16 @@ export function ContentMenu({
   if (step === 'block') {
     return (
       <Sheet title={`${target.authorName}님 차단`} onClose={onClose}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--sub)' }}>
+        <div className="stack">
+          <div className="lead">
             차단하면 이 회원의 글·댓글·대화가 보이지 않고 서로 메시지를 보낼 수 없어요. 알림도 오지 않아요. 전체 › 차단 관리에서 풀 수 있어요.
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-plain" style={{ flex: 1 }} onClick={onClose}>
+          <div className="btn-row">
+            <button type="button" className="btn btn-plain" onClick={onClose}>
               취소
             </button>
-            <button
-              type="button"
-              data-test="block-confirm"
-              className="btn"
-              style={{ flex: 1, background: 'var(--warn)', color: '#fff' }}
-              onClick={block}
-              disabled={busy}
-            >
-              차단
+            <button type="button" data-test="block-confirm" className="btn btn-danger on" onClick={block} disabled={busy}>
+              차단하기
             </button>
           </div>
         </div>
@@ -141,20 +130,15 @@ export function ContentMenu({
   }
 
   const item = (label: string, onClick: () => void, test: string, warn?: boolean) => (
-    <button
-      type="button"
-      data-test={test}
-      className="list-row"
-      onClick={onClick}
-      style={{ width: '100%', padding: '14px 0', fontSize: 15, fontWeight: 600, color: warn ? 'var(--warn)' : 'var(--ink)' }}
-    >
-      {label}
+    <button type="button" data-test={test} className="row" onClick={onClick}>
+      <span className={`row-t grow${warn ? ' warn' : ''}`}>{label}</span>
+      <ChevronRight size={18} className="chev" />
     </button>
   )
 
   return (
     <Sheet title={`${what} 메뉴`} onClose={onClose}>
-      <div className="list-card" style={{ padding: '0 16px' }}>
+      <div className="rows">
         {!mine && !chat && item('채팅 보내기', startChat, 'menu-chat')}
         {!mine && item(`${what} 신고`, () => setStep('report'), 'menu-report')}
         {!mine && !chat && item('작성자 신고', () => setStep('report-user'), 'menu-report-user')}

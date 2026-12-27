@@ -49,6 +49,7 @@ export function Chips<T extends string | number>({
   small,
   style,
   label,
+  testId,
 }: {
   items: readonly (readonly [T, string])[]
   value: T | T[]
@@ -57,10 +58,11 @@ export function Chips<T extends string | number>({
   small?: boolean
   style?: CSSProperties
   label?: string
+  testId?: string
 }) {
   const on = (k: T) => (Array.isArray(value) ? value.includes(k) : value === k)
   return (
-    <div className={`chips no-scrollbar${wrap ? ' wrap' : ''}`} style={style} role="group" aria-label={label}>
+    <div className={`chips no-scrollbar${wrap ? ' wrap' : ''}`} style={style} data-test={testId} role="group" aria-label={label}>
       {items.map(([k, label]) => (
         <button
           type="button"
@@ -170,32 +172,63 @@ export function Field({
   )
 }
 
-export function PairCard({ pi, big, showCommon = true }: { pi: PairInfo; big?: boolean; showCommon?: boolean }) {
+// 페어링 판정: 근친계수와 까닭
+export function PairCard({ pi, showCommon = true }: { pi: PairInfo; showCommon?: boolean }) {
+  const tone = { 차단: 'no', 주의: 'warn', 가능: 'blue' }[pi.verdict]
   return (
-    <div className="pair-card" style={{ background: pi.cardBg, borderColor: pi.cardBd }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <span className="mono" style={{ fontWeight: 600, fontSize: big ? 22 : 18 }}>
-          COI {pi.txt}
-        </span>
-        <span
-          style={{
-            fontSize: 12,
-            fontWeight: 600,
-            padding: '3px 8px',
-            borderRadius: 'var(--r-xs)',
-            background: pi.vBg,
-            color: pi.vInk,
-          }}
-        >
-          {pi.verdict}
-        </span>
+    <div className={`pair-card ${tone}`}>
+      <div className="pair-h">
+        <b>COI {pi.txt}</b>
+        <span className={`tag ${tone}`}>{pi.verdict}</span>
       </div>
-      <div style={{ fontSize: 12, color: 'var(--sub)' }}>
+      <div className="pair-m">{pi.msg}</div>
+      <div className="meta">
         {pi.rel}
         {showCommon && ` · 가까운 공통 조상: ${pi.common}`}
       </div>
-      <div style={{ fontSize: 12, fontWeight: 600, color: pi.msgInk }}>{pi.msg}</div>
     </div>
+  )
+}
+
+// 고른 사진 한 칸 (오른쪽 위에 빼기 버튼)
+export function PicItem({ src, label, onRemove, children }: { src?: string; label: string; onRemove: () => void; children?: ReactNode }) {
+  return (
+    <span className="pic l">
+      {src && <img src={src} alt="" className="cover" />}
+      {children}
+      <button type="button" className="pic-x" aria-label={label} onClick={onRemove}>
+        <span>
+          <X size={16} />
+        </span>
+      </button>
+    </span>
+  )
+}
+
+// 사진·동영상 더하기 칸
+export function PicAdd({
+  label,
+  icon,
+  accept = 'image/*',
+  multiple,
+  disabled,
+  onPick,
+  testId,
+}: {
+  label: string
+  icon: ReactNode
+  accept?: string
+  multiple?: boolean
+  disabled?: boolean
+  onPick: (files: FileList | null) => void
+  testId?: string
+}) {
+  return (
+    <label className="pic l pic-add" data-test={testId}>
+      {icon}
+      {label}
+      <input type="file" accept={accept} multiple={multiple} disabled={disabled} onChange={(e) => (onPick(e.target.files), (e.target.value = ''))} />
+    </label>
   )
 }
 
@@ -327,11 +360,11 @@ export function Spinner({ center }: { center?: boolean }) {
 
 export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
-    <div className="empty-card" style={{ margin: 18 }}>
-      <div style={{ fontSize: 15, fontWeight: 600 }}>불러오지 못했어요</div>
+    <div className="empty-card err-box">
+      <div className="row-t">불러오지 못했어요</div>
       <div className="hint">{errMsg(error, '잠시 후 다시 시도해 주세요')}</div>
       {onRetry && (
-        <button type="button" className="btn btn-outline btn-sm" style={{ padding: '0 18px' }} onClick={onRetry}>
+        <button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>
           다시 시도
         </button>
       )}

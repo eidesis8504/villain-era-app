@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Bell, Check, ChevronRight, Egg, Network, TriangleAlert, Utensils, Weight } from 'lucide-react'
+import { Bell, Check, ChevronRight, Egg, Network, Utensils, Weight } from 'lucide-react'
 import { InstallHint } from '../app/InstallHint'
 import { displayName, useMe } from '../app/auth'
 import { useViewport } from '../app/layout'
@@ -7,17 +8,22 @@ import { Screen } from '../app/Screen'
 import { useToday } from '../app/useToday'
 import { useToggleCheck } from '../data/actions'
 import { useNotices, useNotifications, usePopularPosts } from '../data/community'
-import { useChecks, useKeeper, useTodos } from '../data/keeper'
+import { useChecks, useKeeper, useTodos, type Animal } from '../data/keeper'
 import { gap, yd } from '../lib/date'
 import { REFUSE_ALERT } from '../lib/feeding'
-import { nm } from '../lib/format'
-import { dayLabel, homeHeadline, namesLine } from '../lib/home'
+import { nm, sexMark } from '../lib/format'
+import { dayLabel, dDay, feedReason, homeSummary } from '../lib/home'
+import { noticeSeen, seeNotice } from '../lib/notice'
 import { todosOn } from '../lib/todo'
 import { Avatar, ErrorBox, Spinner } from '../ui/kit'
-import { PostCard, todoRow } from './shared'
+import { FeedingSheet } from './FeedingSheet'
+import { AnimalThumb, PostRow, todoRow } from './shared'
 import { SurveyCard } from './SurveyCard'
 
-// 홈: 오늘 할 일(큰 제목) → 확인이 필요해요 → 사육 관리 → 커뮤니티 인기글
+// 한 번에 보여 줄 챙길 아이 수. 나머지는 '더 보기'로 급여 화면에서 본다
+const CARE_MAX = 4
+
+// 홈: 오늘 요약(큰 제목) → 오늘 챙길 아이들 → 할 일 → 사육 관리 → 커뮤니티 인기글
 export default function HomePage() {
   const { desk, tablet } = useViewport()
   const nav = useNavigate()
@@ -31,6 +37,7 @@ export default function HomePage() {
   const popular = usePopularPosts()
   const unread = (useNotifications().data ?? []).filter((n) => !n.read_at).length
   const toggle = useToggleCheck()
+  const [feedFor, setFeedFor] = useState<Animal | null>(null)
 
   // 받은 기록만 보여 준다: 불러오는 중이거나 실패했을 때 '없음'이나 0으로 보이지 않게
   const ready = !k.loading && !k.error
@@ -45,7 +52,6 @@ export default function HomePage() {
   const T = useToday()
   const rows = todosOn(todos, T).map((t) => todoRow(t, T, checks, T))
   const done = rows.filter((r) => r.on).length
-  const pct = rows.length ? Math.round((done / rows.length) * 100) : 0
   const month = T.slice(0, 7)
   const measured = k.owned.filter((a) => k.lastW(a.id)?.date.startsWith(month)).length
   const eggs = k.clutches.reduce((n, c) => n + k.incub(c), 0)
@@ -59,162 +65,163 @@ export default function HomePage() {
       return !laidAfter && gap(T, b.lay_expected_on) <= 7
     })
     .sort((x, y) => (x.lay_expected_on! < y.lay_expected_on! ? -1 : 1))
-  const cols = desk || tablet ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)'
-  // 급여 확인 필요: 연속 거부 3회 이상이거나 주기를 넘김
-  const feedAttn = k.owned.map((x) => ({ x, s: k.feedSum(x.id) })).filter(({ s }) => s.overdue || s.refuseStreak >= REFUSE_ALERT)
-  const refusing = feedAttn.filter(({ s }) => s.refuseStreak >= REFUSE_ALERT)
-  const overdue = feedAttn.filter(({ s }) => s.refuseStreak < REFUSE_ALERT)
+  // 급여 확인 필요: 이어서 거부한 아이 먼저, 그다음 급여가 오래된 순
+  const feedAttn = k.owned
+    .map((x) => ({ x, s: k.feedSum(x.id) }))
+    .filter(({ s }) => s.overdue || s.refuseStreak >= REFUSE_ALERT)
+    .sort((a, b) => Number(b.s.refuseStreak >= REFUSE_ALERT) - Number(a.s.refuseStreak >= REFUSE_ALERT) || (b.s.daysSince ?? 0) - (a.s.daysSince ?? 0))
+  const care = new Set([...feedAttn.map(({ x }) => x.id), ...layDue.map((b) => b.female_id)]).size
   const noAnimals = ready && k.animals.length === 0
   const showTodos = todoReady && !k.loading
-
-  // 급여 확인 줄: 한 마리면 그 개체의 급여 기록으로, 여러 마리면 한꺼번에 기록으로
-  const feedRow = (test: string, title: string, list: typeof feedAttn) =>
-    list.length > 0 && (
-      <button type="button" className="row" data-test={test} onClick={() => nav(list.length === 1 ? `/animals/${list[0].x.id}/feeding` : '/feedings')}>
-        <span className="row-ic warn">
-          <TriangleAlert size={20} />
-        </span>
-        <span className="grow">
-          <span className="row-t">{title}</span>
-          <span className="meta">{namesLine(list.map(({ x }) => nm(x)))}</span>
-        </span>
-        <ChevronRight size={18} className="chev" />
-      </button>
-    )
+  const hidden = Math.max(0, feedAttn.length - CARE_MAX)
 
   return (
-    <Screen
-      title={desk ? '홈' : undefined}
-      right={desk ? { label: '+ 개체 등록', onClick: () => nav('/animals/new') } : undefined}
-      wide
-    >
-      <div style={{ padding: '0 20px 28px', display: 'grid', gridTemplateColumns: cols, columnGap: 40, alignItems: 'start' }}>
+    <Screen title={desk ? '홈' : undefined} right={desk ? { label: '개체 등록', onClick: () => nav('/animals/new') } : undefined} wide>
+      <div className="home" style={desk || tablet ? { gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)' } : undefined}>
         {!desk && (
-          <div className="span-all" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: 56, marginRight: -8 }}>
-            <span style={{ font: '700 18px var(--sans)', letterSpacing: '.05em', color: 'var(--blue)' }}>VILLAIN ERA</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-              <button type="button" className="icon-btn" aria-label="알림" data-test="home-alerts" onClick={() => nav('/alerts')}>
-                <Bell size={22} />
-                {unread > 0 && (
-                  <span className="dot-badge" style={{ top: 3, right: 1 }}>
-                    {unread}
-                  </span>
-                )}
-              </button>
-              <button type="button" className="icon-btn" aria-label="전체" data-test="nav-more" onClick={() => nav('/more')}>
-                <Avatar name={displayName(profile)} url={profile.avatar_url} size={32} />
-              </button>
-            </div>
+          <div className="span-all home-top">
+            <span className="home-brand">VILLAIN ERA</span>
+            <button type="button" className="icon-btn" aria-label={unread ? `알림 ${unread}개` : '알림'} data-test="home-alerts" onClick={() => nav('/alerts')}>
+              <Bell size={24} />
+              {unread > 0 && (
+                <span className="dot-badge" style={{ top: 3, right: 1 }}>
+                  {unread}
+                </span>
+              )}
+            </button>
+            <button type="button" className="icon-btn" aria-label="전체" data-test="nav-more" onClick={() => nav('/more')}>
+              <Avatar name={displayName(profile)} url={profile.avatar_url} size={34} />
+            </button>
           </div>
         )}
 
-        <div className="span-all" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {/* 알림 줄은 한 번에 하나만: 먼저 나온 것 하나만 보인다 */}
+        <div className="span-all one-note">
           {ready && <InstallHint hasRecords={k.animals.length > 0} />}
-          <SurveyCard />
-          {notice && (
-            <button type="button" className="notice" data-test="home-notice" onClick={() => nav('/notices')}>
+          {notice && !noticeSeen(notice.id) && (
+            <button
+              type="button"
+              className="notice"
+              data-test="home-notice"
+              onClick={() => {
+                seeNotice(notice.id)
+                nav('/notices')
+              }}
+            >
               <b>공지</b>
               <span className="grow ellipsis">{notice.title}</span>
-              <ChevronRight size={16} className="chev" />
+              <ChevronRight size={18} className="chev" />
             </button>
           )}
+          <SurveyCard />
         </div>
 
         <div>
-          <div className="meta" style={{ marginTop: 20 }}>
-            {dayLabel(T)}
+          <div className="home-head">
+            <div className="meta">{dayLabel(T)}</div>
+            {noAnimals ? (
+              <>
+                <h1 className="h-display">첫 개체를 등록해 보세요</h1>
+                <p>개체를 등록하면 체중·산란·혈통 기록이 한곳에 모이고, 서버에 자동으로 저장돼요.</p>
+                <button type="button" className="btn btn-primary" data-test="home-first-animal" onClick={() => nav('/animals/new')}>
+                  개체 등록
+                </button>
+              </>
+            ) : (
+              showTodos && <h1 className="h-display">{homeSummary(ready ? care : 0, rows.length, done)}</h1>
+            )}
           </div>
           {error && <ErrorBox error={error} onRetry={retry} />}
           {!error && !noAnimals && !showTodos && <Spinner center />}
-          {noAnimals ? (
-            <>
-              <h1 className="h-display" style={{ marginTop: 4 }}>
-                첫 개체를 등록해 보세요
-              </h1>
-              <p className="meta" style={{ margin: '8px 0 0', fontSize: 14, lineHeight: '22px' }}>
-                개체를 등록하면 체중·산란·혈통 기록이 한곳에 모이고, 서버에 자동으로 저장돼요.
-              </p>
-              <button type="button" className="btn btn-primary" data-test="home-first-animal" style={{ marginTop: 16, width: '100%' }} onClick={() => nav('/animals/new')}>
-                개체 등록
-              </button>
-            </>
-          ) : (
-            showTodos && (
-              <h1 className="h-display" style={{ marginTop: 4, maxWidth: 300 }}>
-                {homeHeadline(rows.length, done)}
-              </h1>
-            )
-          )}
 
-          {showTodos && rows.length > 0 && (
-            <>
-              <div className="prog" style={{ margin: '16px 0 4px' }}>
-                <div style={{ width: `${pct}%` }} />
-              </div>
+          {ready && care > 0 && (
+            <section className="sec" data-test="attention">
+              <h2 className="h-title">오늘 챙길 아이들</h2>
               <div className="rows">
-                {rows.map((r) => (
-                  <button
-                    type="button"
-                    key={r.t.id}
-                    role="checkbox"
-                    aria-checked={r.on}
-                    className={`row${r.on ? ' done' : ''}`}
-                    onClick={() => toggle.mutate({ todoId: r.t.id, day: T, on: !r.on })}
-                  >
-                    <span className={`check${r.on ? ' on' : ''}`}>{r.on && <Check size={16} />}</span>
-                    <span className="grow">
-                      <span className="row-t">{r.t.title}</span>
-                      <span className="meta">
-                        {r.time} · {r.rule} · {r.alarm}
+                {feedAttn.slice(0, CARE_MAX).map(({ x, s }) => (
+                  <div key={x.id} className="row care">
+                    <button type="button" className="care-main" data-test={s.refuseStreak >= REFUSE_ALERT ? 'feed-refuse' : 'feed-attention'} onClick={() => nav(`/animals/${x.id}`)}>
+                      <AnimalThumb path={x.photo_path} mark={sexMark(x.sex)} size={52} radius={12} />
+                      <span className="grow">
+                        <span className="row-t ellipsis">{nm(x)}</span>
+                        <span className="meta warn">{feedReason(s)}</span>
                       </span>
-                    </span>
-                    <span className="micro">{r.t.tag}</span>
-                  </button>
+                    </button>
+                    <button type="button" className="btn btn-outline btn-xs" aria-label={`${nm(x)} 급여 기록`} onClick={() => setFeedFor(x)}>
+                      급여 기록
+                    </button>
+                  </div>
                 ))}
-              </div>
-            </>
-          )}
-          {!noAnimals && (
-            <button type="button" className="lnk" data-test="home-todo" style={{ marginTop: rows.length ? 4 : 8 }} onClick={() => nav('/todo')}>
-              할 일 전체 보기 <ChevronRight size={16} />
-            </button>
-          )}
-
-          {ready && (feedAttn.length > 0 || layDue.length > 0) && (
-            <section data-test="attention" style={{ marginTop: 28 }}>
-              <h2 className="h-title">확인이 필요해요</h2>
-              <div className="rows">
-                {feedRow('feed-attention', '급여 주기가 지났어요', overdue)}
-                {feedRow('feed-refuse', `${REFUSE_ALERT}번 이어서 먹지 않았어요`, refusing)}
+                {hidden > 0 && (
+                  <button type="button" className="row more" onClick={() => nav('/feedings')}>
+                    급여할 아이 {hidden}마리 더 보기 <ChevronRight size={18} className="chev" />
+                  </button>
+                )}
                 {layDue.slice(0, 5).map((b) => {
-                  const d = gap(T, b.lay_expected_on!)
+                  const x = k.A(b.female_id)
                   return (
                     <button type="button" key={b.female_id} className="row" data-test="lay-due" onClick={() => nav(`/clutch/${b.female_id}`)}>
-                      <span className="row-ic warn">
-                        <Egg size={20} />
-                      </span>
+                      <AnimalThumb path={x?.photo_path ?? null} mark={sexMark('F')} size={52} radius={12} />
                       <span className="grow">
-                        <span className="row-t">산란 예정 {d > 0 ? `D-${d}` : d === 0 ? '오늘' : `D+${-d}`}</span>
-                        <span className="meta">
-                          {nm(k.A(b.female_id))} · {yd(b.lay_expected_on)} · 산란통을 미리 준비해 주세요
-                        </span>
+                        <span className="row-t ellipsis">{nm(x)}</span>
+                        <span className="meta">산란 예정 {yd(b.lay_expected_on).slice(3)} · 산란통 준비</span>
                       </span>
-                      <ChevronRight size={18} className="chev" />
+                      <span className="tag warn">{dDay(gap(T, b.lay_expected_on!))}</span>
                     </button>
                   )
                 })}
               </div>
             </section>
           )}
+
+          {!noAnimals && showTodos && (
+            <section className="sec">
+              <div className="sec-h">
+                <h2 className="h-title">
+                  할 일{' '}
+                  {rows.length > 0 && (
+                    <span className="sec-n">
+                      {done}/{rows.length}
+                    </span>
+                  )}
+                </h2>
+                <button type="button" className="lnk" data-test="home-todo" onClick={() => nav('/todo')}>
+                  전체 보기 <ChevronRight size={16} />
+                </button>
+              </div>
+              {rows.length > 0 ? (
+                <div className="rows">
+                  {rows.map((r) => (
+                    <button
+                      type="button"
+                      key={r.t.id}
+                      role="checkbox"
+                      aria-checked={r.on}
+                      className={`row${r.on ? ' done' : ''}`}
+                      onClick={() => toggle.mutate({ todoId: r.t.id, day: T, on: !r.on })}
+                    >
+                      <span className={`check${r.on ? ' on' : ''}`}>{r.on && <Check size={16} />}</span>
+                      <span className="row-t grow">{r.t.title}</span>
+                      <span className="row-v">{r.time}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <button type="button" className="rows add-row" onClick={() => nav('/todo', { state: { add: true } })}>
+                  오늘은 정해 둔 할 일이 없어요 <span className="blue">할 일 추가</span>
+                </button>
+              )}
+            </section>
+          )}
         </div>
 
         <div>
-          <section style={{ marginTop: 28 }}>
+          <section className="sec">
             <h2 className="h-title">사육 관리</h2>
-            <div className="tiles" style={{ marginTop: 12 }}>
+            <div className="tiles">
               <button type="button" className="tile" data-test="tile-feed" onClick={() => nav('/feedings')}>
                 <span className="tile-h">
-                  <Utensils size={18} /> 급여
+                  <Utensils size={20} /> 급여
                 </span>
                 {!ready ? (
                   <span className="tile-v">-</span>
@@ -229,7 +236,7 @@ export default function HomePage() {
               </button>
               <button type="button" className="tile" data-test="tile-weight" onClick={() => nav('/weights')}>
                 <span className="tile-h">
-                  <Weight size={18} /> 체중
+                  <Weight size={20} /> 체중
                 </span>
                 {ready ? (
                   <span className="tile-v">
@@ -242,7 +249,7 @@ export default function HomePage() {
               </button>
               <button type="button" className="tile" data-test="tile-clutch" onClick={() => nav('/clutch')}>
                 <span className="tile-h">
-                  <Egg size={18} /> 산란
+                  <Egg size={20} /> 산란
                 </span>
                 {ready ? (
                   <span className="tile-v">
@@ -255,29 +262,34 @@ export default function HomePage() {
               </button>
               <button type="button" className="tile" data-test="tile-lineage" onClick={() => nav('/lineage')}>
                 <span className="tile-h">
-                  <Network size={18} /> 혈통
+                  <Network size={20} /> 혈통
                 </span>
                 <span className="tile-v txt">페어링 검사</span>
               </button>
             </div>
           </section>
 
-          <section style={{ marginTop: 28 }}>
+          <section className="sec">
             <div className="sec-h">
               <h2 className="h-title">커뮤니티 인기글</h2>
-              <button type="button" className="lnk" style={{ padding: 0 }} onClick={() => nav('/community')}>
-                더보기 <ChevronRight size={16} />
+              <button type="button" className="lnk" onClick={() => nav('/community')}>
+                더 보기 <ChevronRight size={16} />
               </button>
             </div>
             {popular.isPending && <Spinner center />}
             {popular.error && !popular.data && <ErrorBox error={popular.error} onRetry={() => popular.refetch()} />}
             {popular.data && !popular.data.length && <div className="empty">아직 커뮤니티 글이 없어요</div>}
-            {(popular.data ?? []).map((p) => (
-              <PostCard key={p.id} p={p} compact />
-            ))}
+            {!!popular.data?.length && (
+              <div className="rows">
+                {popular.data.map((p) => (
+                  <PostRow key={p.id} p={p} />
+                ))}
+              </div>
+            )}
           </section>
         </div>
       </div>
+      {feedFor && <FeedingSheet k={k} animal={feedFor} onClose={() => setFeedFor(null)} />}
     </Screen>
   )
 }

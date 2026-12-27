@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { ArrowLeftRight, Bell, ChevronRight, Egg, HeartPulse, ListChecks, Megaphone, MessageCircle, MessageSquare, SquarePen, Utensils, Weight, type LucideIcon } from 'lucide-react'
 import { useAuth } from '../app/auth'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
 import { useNotices, useNotifications, KIND_LABEL } from '../data/community'
 import { useRefresh } from '../data/keeper'
-import { isoDay, md, yd } from '../lib/date'
+import { isoDay, relTime, yd } from '../lib/date'
+import { seeNotice } from '../lib/notice'
 import { errMsg, supabase } from '../lib/supabase'
-import { ErrorBox, Sheet, Spinner } from '../ui/kit'
+import { ErrorBox, Field, Sheet, Spinner } from '../ui/kit'
 
 function NoticeSheet({ onClose }: { onClose: () => void }) {
   const ui = useUI()
@@ -28,9 +30,13 @@ function NoticeSheet({ onClose }: { onClose: () => void }) {
   }
   return (
     <Sheet title="공지 작성" onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <input className="input" aria-label="공지 제목" style={{ fontWeight: 600 }} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="공지 제목" />
-        <textarea className="input" aria-label="공지 내용" style={{ height: 160, fontSize: 15 }} value={body} maxLength={5000} onChange={(e) => setBody(e.target.value)} placeholder="공지 내용" />
+      <div className="stack">
+        <Field label="제목">
+          <input className="input" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} aria-label="공지 제목" placeholder="2자 이상" />
+        </Field>
+        <Field label="내용">
+          <textarea className="input" rows={7} value={body} maxLength={5000} onChange={(e) => setBody(e.target.value)} aria-label="공지 내용" />
+        </Field>
         <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>
           {busy ? '등록 중…' : '공지 등록'}
         </button>
@@ -56,32 +62,31 @@ export function NoticesPage() {
     ui.toast('공지를 삭제했어요')
   }
 
+  // 여기서 본 공지는 홈에 다시 띄우지 않는다
+  const newest = q.data?.[0]?.id
+  useEffect(() => {
+    if (newest) seeNotice(newest)
+  }, [newest])
+
   return (
-    <Screen title="공지사항" back="/more" right={isAdmin ? { label: '+ 작성', onClick: () => setSheet(true) } : undefined}>
-      <div className="page" style={{ gap: 10 }}>
+    <Screen title="공지사항" back="/more" right={isAdmin ? { label: '작성', icon: <SquarePen size={18} />, onClick: () => setSheet(true) } : undefined}>
+      <div className="page">
         {q.isPending && <Spinner center />}
         {q.error && !q.data && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
         {q.data && !q.data.length && <div className="empty">아직 공지가 없어요</div>}
         {(q.data ?? []).map((n) => (
-          <div key={n.id} className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="mono" style={{ fontWeight: 500, fontSize: 12, color: 'var(--muted)' }}>
-                {yd(isoDay(n.created_at))}
-              </span>
+          <article key={n.id} className="card card-pad">
+            <div className="sec-h">
+              <span className="meta">{yd(isoDay(n.created_at))}</span>
               {isAdmin && (
-                // 글자는 작게 두고 누르는 자리만 넓힌다
-                <button
-                  type="button"
-                  onClick={() => del(n.id)}
-                  style={{ fontSize: 12, fontWeight: 600, color: 'var(--warn)', padding: '14px 12px', margin: '-14px -12px' }}
-                >
+                <button type="button" className="lnk warn" onClick={() => del(n.id)}>
                   {cfm === n.id ? '한 번 더 누르면 삭제' : '삭제'}
                 </button>
               )}
             </div>
-            <span style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.4 }}>{n.title}</span>
-            {n.body && <span style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--sub)', whiteSpace: 'pre-wrap' }}>{n.body}</span>}
-          </div>
+            <h2 className="post-t">{n.title}</h2>
+            {n.body && <div className="pd-b">{n.body}</div>}
+          </article>
         ))}
       </div>
       {sheet && <NoticeSheet onClose={() => setSheet(false)} />}
@@ -115,44 +120,79 @@ export function AlertsPage() {
 
   return (
     <Screen title="알림" back="/">
-      <div className="page" style={{ gap: 8 }}>
+      <div className="page">
         {q.isPending && <Spinner center />}
         {q.error && !q.data && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
-        {q.data && !q.data.length && <div className="empty">아직 알림이 없어요</div>}
-        {(q.data ?? []).map((n) => (
-          <div
-            key={n.id}
-            className="card"
-            onClick={() => n.link && nav(n.link)}
-            style={{ borderRadius: 10, padding: '12px 14px', display: 'flex', gap: 10, alignItems: 'flex-start', cursor: n.link ? 'pointer' : 'default' }}
-          >
-            <span style={{ width: 8, height: 8, borderRadius: 4, background: n.read_at ? 'var(--surface2)' : 'var(--blue)', marginTop: 6, flex: 'none' }} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, color: n.kind === 'feeding' || n.kind === 'health' ? 'var(--warn)' : 'var(--muted)' }}>
-                {KIND_LABEL[n.kind] ?? '알림'}
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 600 }}>{n.title}</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2, overflowWrap: 'anywhere' }}>{n.body}</div>
-            </div>
-            <span className="mono" style={{ fontSize: 11, color: 'var(--muted-2)' }}>
-              {md(isoDay(n.created_at))}
-            </span>
+        {q.data && !q.data.length && (
+          <div className="empty-card">
+            <div className="row-t">아직 알림이 없어요</div>
+            <div className="hint">할 일, 댓글, 채팅, 공지 소식이 여기에 모여요</div>
           </div>
-        ))}
+        )}
+        {!!q.data?.length && (
+          <div className="rows">
+            {q.data.map((n) => {
+              const Icon = ICON[n.kind] ?? Bell
+              const care = n.kind === 'feeding' || n.kind === 'health'
+              const label = KIND_LABEL[n.kind] ?? '알림'
+              const inside = (
+                <>
+                  <span className={`log-i${care ? ' warn' : ''}`}>
+                    <Icon size={18} />
+                  </span>
+                  <span className="grow">
+                    <span className="al-h">
+                      <span>{label}</span>
+                      <span>{relTime(n.created_at)}</span>
+                      {!n.read_at && <span className="chat-dot" role="img" aria-label="새 알림" />}
+                    </span>
+                    {/* 제목이 종류와 같은 알림('공지')은 내용을 제목으로 쓴다 */}
+                    <span className="row-t">{n.title === label && n.body ? n.body : n.title}</span>
+                    {n.title !== label && n.body && <span className="row-x">{n.body}</span>}
+                  </span>
+                  {n.link && <ChevronRight size={18} className="chev" />}
+                </>
+              )
+              return n.link ? (
+                <button type="button" key={n.id} className="row top" onClick={() => nav(n.link!)}>
+                  {inside}
+                </button>
+              ) : (
+                <div key={n.id} className="row top">
+                  {inside}
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
     </Screen>
   )
+}
+
+const ICON: Record<string, LucideIcon> = {
+  todo: ListChecks,
+  weight: Weight,
+  feeding: Utensils,
+  health: HeartPulse,
+  hatch: Egg,
+  comment: MessageSquare,
+  notice: Megaphone,
+  transfer: ArrowLeftRight,
+  chat: MessageCircle,
 }
 
 export function NotFound() {
   const nav = useNavigate()
   return (
     <Screen title="페이지 없음" back="/">
-      <div className="empty-card" style={{ margin: 18 }}>
-        <div style={{ fontSize: 15, fontWeight: 600 }}>없는 화면이에요</div>
-        <button type="button" className="btn btn-primary btn-sm" style={{ padding: '0 18px' }} onClick={() => nav('/', { replace: true })}>
-          홈으로
-        </button>
+      <div className="page">
+        <div className="empty-card">
+          <div className="row-t">없는 화면이에요</div>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => nav('/', { replace: true })}>
+            홈으로
+          </button>
+        </div>
       </div>
     </Screen>
   )

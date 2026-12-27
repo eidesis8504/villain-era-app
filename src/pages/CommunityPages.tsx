@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { Check, Ellipsis, Heart, SquarePen } from 'lucide-react'
+import { Camera, Check, Ellipsis, Heart, Play, SquarePen, Video } from 'lucide-react'
 import { badgeOf, displayName, useAuth, useMe } from '../app/auth'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
@@ -10,7 +10,6 @@ import { useToggleLike } from '../data/actions'
 import { setAdoptStatus, shareAnimal } from '../data/adopt'
 import { openDm } from '../data/chat'
 import {
-  badgeColor,
   CATS,
   createPost,
   findSentPost,
@@ -37,7 +36,7 @@ import {
   type AdoptForm,
   type AdoptStatus,
 } from '../lib/adopt'
-import { isoDay, today, yd } from '../lib/date'
+import { isoDay, relTime, today, yd } from '../lib/date'
 import { fd, fw, nm } from '../lib/format'
 import { fmtDur, prepareImage, prepareVideo, removeFiles, upload, videoExt, type MediaDraft } from '../lib/media'
 import { buildConsult } from '../lib/health'
@@ -45,7 +44,7 @@ import { thumbPath } from '../lib/photo'
 import { postFiles } from '../lib/post'
 import { resumePath } from '../lib/resume'
 import { errMsg, publicUrl, signedUrls, supabase } from '../lib/supabase'
-import { Chips, ErrorBox, Seg, Sheet, Sparkline, Spinner, Toggle } from '../ui/kit'
+import { Avatar, Chips, ErrorBox, Field, PicAdd, PicItem, Seg, Sheet, Sparkline, Spinner, Toggle } from '../ui/kit'
 import { AdoptCard } from './AdoptCard'
 import { AdoptFields } from './AdoptFields'
 import { HealthCardView } from './ConsultCard'
@@ -87,10 +86,10 @@ export function CommunityPage() {
         {q.isPending && <Spinner center />}
         {q.error && !q.data && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
         {q.data && !posts.length && (
-          <div className="empty" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, paddingTop: 56 }}>
-            <div style={{ fontSize: 17, fontWeight: 600, color: 'var(--ink)' }}>아직 글이 없어요</div>
-            <div>사육 경험이나 궁금한 점을 첫 글로 남겨보세요</div>
-            <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={() => nav('/community/new')}>
+          <div className="empty-card">
+            <div className="row-t">아직 글이 없어요</div>
+            <div className="hint">사육 경험이나 궁금한 점을 첫 글로 남겨보세요</div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => nav('/community/new')}>
               글쓰기
             </button>
           </div>
@@ -112,22 +111,17 @@ export function CommunityPage() {
 
 function AttachView({ at }: { at: RecordAttach }) {
   if (at.kind === 'health') return <HealthCardView data={at} photoUrls={(at.photos ?? []).map((p) => publicUrl('post-media', p))} />
-  const kindLbl = { weight: '체중 기록', clutch: '산란 기록', line: '혈통 정보' }[at.kind]
   return (
-    <div className="card" style={{ borderRadius: 10, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-        <span style={{ fontWeight: 600 }}>{kindLbl}</span>
-        <span className="mono" style={{ color: 'var(--muted)' }}>
-          {at.label}
-        </span>
+    <div className="card card-pad stack">
+      <div>
+        <div className="row-t">{{ weight: '체중 기록', clutch: '산란 기록', line: '혈통 정보' }[at.kind]}</div>
+        <div className="meta">{at.label}</div>
       </div>
       {at.kind === 'weight' && (
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <div style={{ flex: 'none' }}>
-            <div className="mono" style={{ fontWeight: 600, fontSize: 20 }}>
-              {at.last}
-            </div>
-            <div className="mono" style={{ fontWeight: 600, fontSize: 12, color: at.diff.startsWith('−') ? 'var(--warn)' : 'var(--sub)' }}>
+        <div className="consult-w">
+          <div>
+            <b>{at.last}</b>
+            <div className={`meta${at.diff.startsWith('−') ? ' warn' : ''}`}>
               {at.diff} · {at.count}회
             </div>
           </div>
@@ -135,31 +129,26 @@ function AttachView({ at }: { at: RecordAttach }) {
         </div>
       )}
       {at.kind === 'clutch' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', textAlign: 'center', fontSize: 11, color: 'var(--muted)' }}>
-          {(
-            [
-              [at.n, '산란', 'var(--ink)'],
-              [at.eggs, '알', 'var(--ink)'],
-              [at.hatched, '부화', 'var(--ink)'],
-              [at.dead, '폐사', 'var(--warn)'],
-            ] as const
-          ).map(([v, l, c]) => (
-            <div key={l}>
-              <div className="mono" style={{ fontWeight: 600, fontSize: 17, color: c }}>
-                {v}
-              </div>
-              {l}
-            </div>
-          ))}
-        </div>
+        <dl className="kv">
+          <dt>산란</dt>
+          <dd>{at.n}차</dd>
+          <dt>알</dt>
+          <dd>{at.eggs}개</dd>
+          <dt>부화 · 폐사</dt>
+          <dd>
+            {at.hatched} · {at.dead}
+          </dd>
+        </dl>
       )}
       {at.kind === 'line' && (
-        <div style={{ fontSize: 13, lineHeight: 1.6 }}>
-          부 {at.sire}
-          <br />모 {at.dam}
-          <br />
-          <span className="mono">COI {at.coi}</span>
-        </div>
+        <dl className="kv">
+          <dt>부</dt>
+          <dd>{at.sire}</dd>
+          <dt>모</dt>
+          <dd>{at.dam}</dd>
+          <dt>근친계수</dt>
+          <dd>{at.coi}</dd>
+        </dl>
       )}
     </div>
   )
@@ -274,65 +263,78 @@ export function PostPage() {
     if (alive.current) nav('/community', { replace: true })
   }
 
-  return (
-    <Screen title="게시글" back="/community">
-      <div className="page">
-        <div className="post-k" style={{ marginTop: 8 }}>
-          <span>{p.cat}</span>
-          {p.has_adopted && <span className="st solid">채택 완료</span>}
-        </div>
-        <h1 className="h-display" style={{ marginTop: -10, overflowWrap: 'anywhere' }}>
-          {p.title}
-        </h1>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, color: 'var(--muted)' }}>
-          <span style={{ fontWeight: 600, color: 'var(--ink)' }}>{displayName(p.author)}</span>
-          {badge && (
-            <span className="tag dark" style={{ background: badgeColor(badge) }}>
-              {badge}
-            </span>
-          )}
-          {p.author && p.author.role !== 'admin' && <TierBadge hz={p.author.hz} />}
-          <span>· {yd(isoDay(p.created_at))}</span>
-          {!mine && (
-            <button
-              type="button"
-              aria-label="글 메뉴"
-              data-test="post-menu"
-              onClick={() => setMenu({ kind: 'post', id: p.id, authorId: p.author_id, authorName: displayName(p.author), postId: p.id })}
-              className="icon-btn"
-              style={{ marginLeft: 'auto', marginRight: -10 }}
-            >
-              <Ellipsis size={20} />
-            </button>
-          )}
-        </div>
-        {p.hidden && (
-          <div className="welcome-card warn" style={{ fontSize: 12 }}>
-            신고가 많아 숨겨진 글이에요 · 작성자와 운영자에게만 보여요
-          </div>
-        )}
-        {p.body.trim() && <div style={{ fontSize: 15, lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{p.body}</div>}
+  const composer = (
+    <div className="chat-compose">
+      <input
+        className="input"
+        value={comment}
+        maxLength={2000}
+        onChange={(e) => setComment(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && send()}
+        aria-label={qa ? '답변' : '댓글'}
+        placeholder={qa ? '답변을 입력하세요' : '댓글을 입력하세요'}
+      />
+      <button type="button" className={`btn btn-primary${comment.trim() ? '' : ' off'}`} onClick={send} disabled={busy}>
+        등록
+      </button>
+    </div>
+  )
 
-        {p.media.length > 0 && (
-          <div data-test="post-media" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {p.media.map((m, i) => (
-              <div key={i} style={{ borderRadius: 10, overflow: 'hidden', background: m.t === 'vid' ? 'var(--ink)' : 'var(--seg)' }}>
-                {m.t === 'img' ? (
-                  <img src={publicUrl('post-media', m.path)} alt="" loading="lazy" style={{ width: '100%', maxHeight: 560, objectFit: 'contain', display: 'block' }} />
-                ) : (
-                  <video
-                    src={publicUrl('post-media', m.path)}
-                    poster={m.thumb ? publicUrl('post-media', m.thumb) : undefined}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    style={{ width: '100%', maxHeight: 560, display: 'block', background: 'var(--ink)' }}
-                  />
-                )}
+  return (
+    <Screen title="게시글" back="/community" footer={composer}>
+      <div className="page">
+        <article className="card card-pad stack">
+          <div className="by">
+            <Avatar name={displayName(p.author)} url={p.author?.avatar_url} size={40} />
+            <div className="grow">
+              <div className="post-who">
+                <b className="ellipsis">{displayName(p.author)}</b>
+                {badge && <span className="tag dark">{badge}</span>}
+                {p.author && p.author.role !== 'admin' && <TierBadge hz={p.author.hz} />}
               </div>
-            ))}
+              <div className="post-k">
+                <span>{yd(isoDay(p.created_at))}</span>
+                <span>{p.cat}</span>
+                {p.has_adopted && <span className="st solid">채택 완료</span>}
+              </div>
+            </div>
+            {!mine && (
+              <button
+                type="button"
+                aria-label="글 메뉴"
+                data-test="post-menu"
+                onClick={() => setMenu({ kind: 'post', id: p.id, authorId: p.author_id, authorName: displayName(p.author), postId: p.id })}
+                className="icon-btn"
+              >
+                <Ellipsis size={20} />
+              </button>
+            )}
           </div>
-        )}
+          {p.hidden && <div className="note warn">신고가 많아 숨겨진 글이에요. 작성자와 운영자에게만 보여요.</div>}
+          <h2 className="pd-t">{p.title}</h2>
+          {p.body.trim() && <div className="pd-b">{p.body}</div>}
+          {p.media.length > 0 && (
+            <div data-test="post-media" className="pd-m">
+              {p.media.map((m, i) =>
+                m.t === 'img' ? (
+                  <img key={i} src={publicUrl('post-media', m.path)} alt="" loading="lazy" />
+                ) : (
+                  <video key={i} src={publicUrl('post-media', m.path)} poster={m.thumb ? publicUrl('post-media', m.thumb) : undefined} controls playsInline preload="metadata" />
+                ),
+              )}
+            </div>
+          )}
+          <div className="sec-h">
+            <button type="button" className={`btn btn-outline btn-xs${liked ? ' blue' : ''}`} data-test="post-like" aria-label={`좋아요 ${p.like_count}`} aria-pressed={liked} onClick={() => like.mutate(liked)}>
+              <Heart size={18} fill={liked ? 'currentColor' : 'none'} /> {p.like_count}
+            </button>
+            {(mine || isAdmin) && (
+              <button type="button" data-test="post-delete" onClick={() => setConfirm(true)} className="btn btn-danger btn-xs">
+                삭제
+              </button>
+            )}
+          </div>
+        </article>
 
         {ad ? (
           <AdoptCard
@@ -341,19 +343,12 @@ export function PostPage() {
             onResume={ad.resume ? () => nav(resumePath(ad.resume!)) : undefined}
           >
             {mine && ad.mode === 'sale' && ad.status && (
-              <div>
-                <div className="label">분양 상태 바꾸기</div>
-                <Seg
-                  testId="adopt-status"
-                  height={34}
-                  items={ADOPT_STATUSES.map((s) => [s, ADOPT_STATUS_LABEL[s]] as const)}
-                  value={ad.status}
-                  onChange={changeStatus}
-                />
-              </div>
+              <Field label="분양 상태 바꾸기">
+                <Seg testId="adopt-status" items={ADOPT_STATUSES.map((s) => [s, ADOPT_STATUS_LABEL[s]] as const)} value={ad.status} onChange={changeStatus} />
+              </Field>
             )}
             {!mine && (
-              <button type="button" data-test="adopt-chat" className="btn btn-primary btn-sm" onClick={startChat} disabled={busy}>
+              <button type="button" data-test="adopt-chat" className="btn btn-primary" onClick={startChat} disabled={busy}>
                 {ad.mode === 'sale' ? '채팅으로 문의' : '채팅 보내기'}
               </button>
             )}
@@ -362,111 +357,58 @@ export function PostPage() {
           p.attach && p.attach.kind !== 'adopt' && <AttachView at={p.attach} />
         )}
 
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            type="button"
-            className="btn btn-outline btn-xs"
-            data-test="post-like"
-            aria-pressed={liked}
-            onClick={() => like.mutate(liked)}
-            style={liked ? { color: 'var(--blue)', fontWeight: 600 } : undefined}
-          >
-            <Heart size={16} fill={liked ? 'currentColor' : 'none'} /> {p.like_count}
-          </button>
-          {(mine || isAdmin) && (
-            <button
-              type="button"
-              data-test="post-delete"
-              onClick={() => setConfirm(true)}
-              className="btn btn-danger btn-xs"
-              style={{ marginLeft: 'auto' }}
-            >
-              삭제
-            </button>
-          )}
-        </div>
-
-        {mine && qa && !p.has_adopted && list.length > 0 && (
-          <div className="notice" style={{ cursor: 'default', padding: '10px 12px' }}>
-            도움이 된 답변을 채택해 주세요 · 채택 후에는 바꿀 수 없어요
-          </div>
-        )}
-
-        <h2 className="h-title" style={{ borderTop: '1px solid var(--line)', paddingTop: 20, marginBottom: -12 }}>
-          {qa ? '답변' : '댓글'} {nComments}
-        </h2>
-        {comments.isPending && <Spinner center />}
-        {comments.error && !comments.data && <ErrorBox error={comments.error} onRetry={() => comments.refetch()} />}
-
-        {list.map((c) => {
-          const cb = badgeOf(c.author)
-          return (
-            <div key={c.id} className={`cmt${c.adopted ? ' adopted' : ''}`} data-test="comment">
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <span style={{ fontSize: 13, fontWeight: 600 }}>{displayName(c.author)}</span>
-                {cb && (
-                  <span className="tag dark" style={{ background: badgeColor(cb) }}>
-                    {cb}
-                  </span>
-                )}
-                {c.author && c.author.role !== 'admin' && <TierBadge hz={c.author.hz} />}
-                {c.hidden && <span className="tag warn">숨김</span>}
-                {c.adopted && (
-                  <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 12, fontWeight: 600, color: 'var(--blue)' }}>
-                    <Check size={14} /> 채택된 답변
-                  </span>
-                )}
-                {(c.author_id !== uid || !c.adopted) && (
-                  <button
-                    type="button"
-                    aria-label="댓글 메뉴"
-                    data-test="comment-menu"
-                    onClick={() => setMenu({ kind: 'comment', id: c.id, authorId: c.author_id, authorName: displayName(c.author), postId: p.id })}
-                    className="icon-btn"
-                    style={{ marginLeft: c.adopted ? 0 : 'auto', margin: c.adopted ? '-10px -10px -10px 0' : '-10px -10px -10px auto' }}
-                  >
-                    <Ellipsis size={18} />
-                  </button>
-                )}
-              </div>
-              <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{c.body}</div>
-              {mine && qa && !p.has_adopted && c.author_id !== uid && (
-                <button
-                  type="button"
-                  onClick={() => adopt(c.id)}
-                  data-test="comment-adopt"
-                  className="btn btn-outline btn-xs"
-                  style={{ alignSelf: 'flex-start' }}
-                >
-                  {adoptAsk === c.id ? '한 번 더 누르면 채택돼요 · 바꿀 수 없어요' : '이 답변 채택'}
-                </button>
-              )}
+        <section className="sec">
+          <h2 className="h-title">
+            {qa ? '답변' : '댓글'} <span className="sec-n off">{nComments}</span>
+          </h2>
+          {comments.isPending && <Spinner center />}
+          {comments.error && !comments.data && <ErrorBox error={comments.error} onRetry={() => comments.refetch()} />}
+          {mine && qa && !p.has_adopted && list.length > 0 && <p className="hint">도움이 된 답변을 채택해 주세요. 채택한 뒤에는 바꿀 수 없어요.</p>}
+          {comments.data && (
+            <div className="rows">
+              {list.map((c) => {
+                const cb = badgeOf(c.author)
+                return (
+                  <div key={c.id} className={`cmt${c.adopted ? ' adopted' : ''}`} data-test="comment">
+                    <Avatar name={displayName(c.author)} url={c.author?.avatar_url} size={32} />
+                    <div className="grow">
+                      <div className="post-who">
+                        <b className="ellipsis">{displayName(c.author)}</b>
+                        {cb && <span className="tag dark">{cb}</span>}
+                        {c.author && c.author.role !== 'admin' && <TierBadge hz={c.author.hz} />}
+                        {c.hidden && <span className="tag warn">숨김</span>}
+                        <span className="meta">{relTime(c.created_at)}</span>
+                      </div>
+                      {c.adopted && (
+                        <div className="cmt-ok">
+                          <Check size={16} /> 채택된 답변
+                        </div>
+                      )}
+                      <div className="cmt-b">{c.body}</div>
+                      {mine && qa && !p.has_adopted && c.author_id !== uid && (
+                        <button type="button" onClick={() => adopt(c.id)} data-test="comment-adopt" className="btn btn-outline btn-xs">
+                          {adoptAsk === c.id ? '한 번 더 누르면 채택돼요' : '이 답변 채택'}
+                        </button>
+                      )}
+                    </div>
+                    {(c.author_id !== uid || !c.adopted) && (
+                      <button
+                        type="button"
+                        aria-label="댓글 메뉴"
+                        data-test="comment-menu"
+                        onClick={() => setMenu({ kind: 'comment', id: c.id, authorId: c.author_id, authorName: displayName(c.author), postId: p.id })}
+                        className="icon-btn"
+                      >
+                        <Ellipsis size={18} />
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+              {!list.length && <div className="row-none">첫 {qa ? '답변' : '댓글'}을 남겨보세요</div>}
             </div>
-          )
-        })}
-        {comments.data && !list.length && <div style={{ fontSize: 13, color: 'var(--muted)' }}>첫 {qa ? '답변' : '댓글'}을 남겨보세요</div>}
-
-        <div style={{ display: 'flex', gap: 8 }}>
-          <input
-            className="input"
-            style={{ flex: 1, minWidth: 0, fontSize: 14 }}
-            value={comment}
-            maxLength={2000}
-            onChange={(e) => setComment(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && send()}
-            aria-label={qa ? '답변' : '댓글'}
-            placeholder={qa ? '답변을 입력하세요' : '댓글을 입력하세요'}
-          />
-          <button
-            type="button"
-            className={`btn btn-primary${comment.trim() ? '' : ' off'}`}
-            style={{ width: 64, height: 46, fontSize: 14, flex: 'none' }}
-            onClick={send}
-            disabled={busy}
-          >
-            등록
-          </button>
-        </div>
+          )}
+        </section>
       </div>
       {menu && (
         <ContentMenu
@@ -480,16 +422,16 @@ export function PostPage() {
       )}
       {confirm && (
         <Sheet title="게시물 삭제" onClose={() => setConfirm(false)}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--sub)', overflowWrap: 'anywhere' }}>
+          <div className="stack">
+            <div className="lead">
               ‘{p.title}’ 글을 삭제할까요? 댓글 {nComments}개{nFiles ? `와 첨부한 사진·동영상 ${nFiles}개` : ''}도 함께 지워지고 되돌릴 수 없어요.
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-plain" style={{ flex: 1 }} onClick={() => setConfirm(false)}>
+            <div className="btn-row">
+              <button type="button" className="btn btn-plain" onClick={() => setConfirm(false)}>
                 취소
               </button>
-              <button type="button" data-test="post-delete-confirm" className="btn" style={{ flex: 1, background: 'var(--warn)', color: '#fff' }} onClick={del} disabled={busy}>
-                삭제
+              <button type="button" data-test="post-delete-confirm" className="btn btn-danger on" onClick={del} disabled={busy}>
+                글 삭제
               </button>
             </div>
           </div>
@@ -720,94 +662,47 @@ export function WritePage() {
   return (
     <Screen title="글쓰기" back="/community">
       {/* 보내는 동안에는 고쳐도 담기지 않으므로 칸을 잠근다 */}
-      <div inert={!!busy} style={{ padding: '8px 18px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <Seg label="분류" items={CATS.map((c) => [c, c] as const)} value={cat} onChange={setCat} />
-        {cat === 'Q&A' && <div className="hint" style={{ marginTop: -6 }}>Q&amp;A 글은 받은 답변 중 하나를 채택할 수 있어요</div>}
-        <div>
-          <input
-            className={`input${titleErr ? ' bad' : ''}`}
-            style={{ height: 48, fontSize: 16, fontWeight: 600, border: titleErr ? undefined : '1.5px solid var(--input)' }}
-            value={title}
-            maxLength={120}
-            onChange={(e) => setTitle(e.target.value)}
-            aria-label="제목"
-            aria-invalid={titleErr}
-            placeholder="제목 (2자 이상)"
-          />
-          {titleErr && (
-            <div className="err" style={{ marginTop: 6 }}>
-              제목을 2자 이상 입력해 주세요
-            </div>
-          )}
-        </div>
-        <div>
+      <div inert={!!busy} className="page">
+        <Field label="분류" hint={cat === 'Q&A' && <div className="hint">Q&amp;A 글은 받은 답변 중 하나를 채택할 수 있어요</div>}>
+          <Chips wrap items={CATS.map((c) => [c, c] as const)} value={cat} onChange={setCat} />
+        </Field>
+        <Field label="제목" error={titleErr && '제목을 2자 이상 입력해 주세요'}>
+          <input className={`input${titleErr ? ' bad' : ''}`} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} aria-label="제목" placeholder="2자 이상" />
+        </Field>
+        <Field label="내용" error={bodyErr && '내용을 입력해 주세요'}>
           <textarea
             className={`input${bodyErr ? ' bad' : ''}`}
-            style={{ height: 170, fontSize: 15, border: bodyErr ? undefined : '1.5px solid var(--input)' }}
+            rows={7}
             value={body}
             maxLength={5000}
             onChange={(e) => setBody(e.target.value)}
             aria-label="내용"
-            aria-invalid={bodyErr}
             placeholder={isAdopt ? '개체 소개, 분양 조건, 전달 방법 등을 적어 주세요' : '사육 경험이나 궁금한 점을 적어주세요'}
           />
-          {bodyErr && (
-            <div className="err" style={{ marginTop: 6 }}>
-              내용을 입력해 주세요
-            </div>
-          )}
-        </div>
-
-        <div data-test="write-media" className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>사진 · 동영상</span>
-            <span className="mono" style={{ fontWeight: 500, fontSize: 12, color: 'var(--muted)' }}>
-              사진 {nImg}/10 · 동영상 {nVid}/1
-            </span>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        </Field>
+        <Field
+          label={`사진 ${nImg}/10 · 동영상 ${nVid}/1`}
+          hint={<div className="hint">{mBusy ? '파일을 처리하는 중이에요…' : '사진은 긴 변 1600px로 줄여 올려요. 동영상은 3분, 50MB까지예요.'}</div>}
+        >
+          <div data-test="write-media" className="pics">
             {media.map((m, i) => (
-              <div key={i} style={{ position: 'relative', width: 76, height: 76, borderRadius: 10, overflow: 'hidden', background: 'var(--seg)', flex: 'none' }}>
-                {m.preview && <img src={m.preview} alt="" className="cover" />}
+              <PicItem key={i} src={m.preview} label={m.t === 'vid' ? '동영상 빼기' : '사진 빼기'} onRemove={() => setMedia((s) => s.filter((_, j) => j !== i))}>
                 {m.t === 'vid' && (
-                  <span className="mono" style={{ position: 'absolute', left: 5, bottom: 5, fontSize: 10, fontWeight: 600, color: '#fff', background: 'rgba(22,24,29,.75)', padding: '2px 5px', borderRadius: 4 }}>
-                    ▶ {fmtDur(m.dur)}
+                  <span className="mth-dur">
+                    <Play size={10} fill="currentColor" /> {fmtDur(m.dur)}
                   </span>
                 )}
-                <button
-                  type="button"
-                  aria-label={m.t === 'vid' ? '동영상 빼기' : '사진 빼기'}
-                  onClick={() => setMedia((s) => s.filter((_, j) => j !== i))}
-                  style={{ position: 'absolute', top: 0, right: 0, width: 44, height: 44, padding: 3, display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start' }}
-                >
-                  <span style={{ width: 28, height: 28, borderRadius: 10, background: 'rgba(22,24,29,.75)', color: '#fff', fontSize: 16, lineHeight: '28px', textAlign: 'center' }}>×</span>
-                </button>
-              </div>
+              </PicItem>
             ))}
-            {nImg < 10 && !mBusy && (
-              <label data-test="write-add-photo" style={pickBox}>
-                <span style={{ fontSize: 20, lineHeight: 1 }}>+</span>
-                <span style={{ fontSize: 12, fontWeight: 600 }}>사진</span>
-                <input type="file" accept="image/*" multiple onChange={(e) => (addFiles(e.target.files, 'img'), (e.target.value = ''))} style={hiddenInput} />
-              </label>
-            )}
-            {!nVid && !mBusy && (
-              <label data-test="write-add-video" style={pickBox}>
-                <span style={{ fontSize: 20, lineHeight: 1 }}>+</span>
-                <span style={{ fontSize: 12, fontWeight: 600 }}>동영상</span>
-                <input type="file" accept="video/*" onChange={(e) => (addFiles(e.target.files, 'vid'), (e.target.value = ''))} style={hiddenInput} />
-              </label>
-            )}
+            {nImg < 10 && !mBusy && <PicAdd testId="write-add-photo" label="사진" icon={<Camera size={20} />} multiple onPick={(l) => addFiles(l, 'img')} />}
+            {!nVid && !mBusy && <PicAdd testId="write-add-video" label="동영상" icon={<Video size={20} />} accept="video/*" onPick={(l) => addFiles(l, 'vid')} />}
           </div>
-          <div style={{ fontSize: 12, lineHeight: 1.6, color: mBusy ? 'var(--blue)' : 'var(--muted)' }}>
-            {mBusy ? '파일을 처리하는 중이에요…' : '사진은 긴 변 1600px로 줄여 올려요 · 동영상은 3분 · 50MB 이하'}
-          </div>
-        </div>
+        </Field>
 
         {isAdopt && k.error && <ErrorBox error={k.error} onRetry={k.retry} />}
         {isAdopt && k.loading && <Spinner center />}
         {isAdopt && !k.loading && !k.error && !gate.ok && (
-          <div className="welcome-card warn" data-test="adopt-gate">
+          <div className="note warn" data-test="adopt-gate">
             {tradeGateText(gate)}
           </div>
         )}
@@ -815,70 +710,53 @@ export function WritePage() {
           <AdoptFields f={adopt} set={(patch) => setAdopt((s) => ({ ...s, ...patch }))} animals={k.owned} errors={tried ? adoptErrs : {}} />
         )}
 
-        <div className="card" style={{ padding: 14, display: isAdopt ? 'none' : 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>내 개체 기록 첨부</span>
-            <Toggle
-              label="기록 첨부"
-              on={att}
-              onClick={() => {
-                setAtt(!att)
-                if (!aid && k.owned[0]) setAid(k.owned[0].id)
-              }}
-            />
-          </div>
-          {att && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <select className="input" aria-label="첨부할 개체" value={aid} onChange={(e) => setAid(e.target.value)}>
-                <option value="">개체 선택</option>
-                {k.owned.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {nm(a)} · {a.code}
-                  </option>
-                ))}
-              </select>
-              <Seg
-                label="첨부할 기록"
-                height={34}
-                items={[
-                  ['weight', '체중'],
-                  ['clutch', '산란'],
-                  ['line', '혈통'],
-                  ['health', '건강'],
-                ]}
-                value={attType}
-                onChange={setAttType}
+        {!isAdopt && (
+          <div className="card card-pad stack">
+            <div className="sec-h">
+              <span className="row-t">내 개체 기록 첨부</span>
+              <Toggle
+                label="기록 첨부"
+                on={att}
+                onClick={() => {
+                  setAtt(!att)
+                  if (!aid && k.owned[0]) setAid(k.owned[0].id)
+                }}
               />
-              <div style={{ fontSize: 12, fontWeight: 600, color: sn ? 'var(--blue)' : 'var(--warn)' }}>
-                {!aid && !snWhy ? '첨부할 개체를 선택해 주세요' : sn ? `첨부됨 · ${sn.label} ${{ weight: '체중 기록', clutch: '산란 기록', line: '혈통 정보', health: '상담 카드' }[sn.kind]}${healthPhotos.length ? ` · 증상 사진 ${healthPhotos.length}장` : ''}` : snWhy || '이 개체에는 해당 기록이 없어요'}
-              </div>
             </div>
-          )}
-        </div>
+            {att && (
+              <>
+                <select className="input" aria-label="첨부할 개체" value={aid} onChange={(e) => setAid(e.target.value)}>
+                  <option value="">개체 선택</option>
+                  {k.owned.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {nm(a)} · {a.code}
+                    </option>
+                  ))}
+                </select>
+                <Seg
+                  label="첨부할 기록"
+                  items={[
+                    ['weight', '체중'],
+                    ['clutch', '산란'],
+                    ['line', '혈통'],
+                    ['health', '건강'],
+                  ]}
+                  value={attType}
+                  onChange={setAttType}
+                />
+                <div className={sn ? 'hint' : 'err'}>
+                  {!aid && !snWhy ? '첨부할 개체를 선택해 주세요' : sn ? `첨부됨 · ${sn.label} ${{ weight: '체중 기록', clutch: '산란 기록', line: '혈통 정보', health: '상담 카드' }[sn.kind]}${healthPhotos.length ? ` · 증상 사진 ${healthPhotos.length}장` : ''}` : snWhy || '이 개체에는 해당 기록이 없어요'}
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         <button type="button" data-test="write-submit" className={`btn btn-primary${busy || mBusy || (isAdopt && !gate.ok) ? ' off' : ''}`} onClick={submit}>
-          {busy || (mBusy ? '파일 처리 중…' : '등록')}
+          {busy || (mBusy ? '파일 처리 중…' : '글 등록')}
         </button>
       </div>
       {leave.sheet}
     </Screen>
   )
 }
-
-const pickBox = {
-  position: 'relative',
-  width: 76,
-  height: 76,
-  borderRadius: 10,
-  background: '#fff',
-  color: 'var(--ink)',
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 2,
-  cursor: 'pointer',
-  flex: 'none',
-} as const
-
-const hiddenInput = { position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' } as const

@@ -73,9 +73,9 @@ export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: 
 
   return (
     <Sheet title={`${edit ? '급여 수정' : '급여 기록'} · ${nm(animal)}`} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className="stack">
         <Field label="결과">
-          <Seg testId="feed-result" height={46} items={FEED_RESULTS.map((r) => [r, FEED_RESULT_LABEL[r]] as const)} value={result} onChange={setResult} />
+          <Seg testId="feed-result" items={FEED_RESULTS.map((r) => [r, FEED_RESULT_LABEL[r]] as const)} value={result} onChange={setResult} />
           {sp.feed.defaultResult === 'unknown' && (
             <div className="hint" style={{ marginTop: 6 }}>
               사료형 먹이는 먹었는지 바로 알기 어려워 ‘확인 못함’이 기본이에요
@@ -86,12 +86,11 @@ export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: 
           <Chips wrap small items={foods.map((x) => [x, x] as const)} value={food} onChange={(x) => setFood(food === x ? '' : x)} />
           <input className="input" aria-label="먹이 직접 입력" style={{ marginTop: 8 }} value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder="직접 입력 · 선택" />
         </Field>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="duo">
           <Field label="날짜" error={dErr}>
             <input
               type="date"
               className={`input mono${dErr ? ' bad' : ''}`}
-              style={{ padding: '0 10px', fontSize: 14 }}
               value={date}
               min={min}
               max={today()}
@@ -105,19 +104,18 @@ export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: 
         <Field label="메모 · 선택">
           <input className="input" value={note} maxLength={100} onChange={(e) => setNote(e.target.value)} placeholder="예: 탈피 직후" />
         </Field>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="acts">
           {edit && (
             <button
               type="button"
               className={`btn btn-danger${cfmDel ? ' on' : ''}`}
-              style={{ flex: 'none', minWidth: 80, padding: '0 14px', fontSize: 14 }}
               onClick={del}
               disabled={busy}
             >
               {cfmDel ? '한 번 더 누르면 삭제' : '삭제'}
             </button>
           )}
-          <button type="button" data-test="feed-save" className="btn btn-primary" style={{ flex: 1 }} onClick={save} disabled={busy}>
+          <button type="button" data-test="feed-save" className="btn btn-primary" onClick={save} disabled={busy}>
             {busy ? '저장 중…' : edit ? '수정 저장' : '저장'}
           </button>
         </div>

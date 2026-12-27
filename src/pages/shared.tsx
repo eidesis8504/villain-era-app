@@ -2,7 +2,7 @@
 import { useNavigate } from 'react-router'
 import { Heart, MessageSquare, Play } from 'lucide-react'
 import type { Check, Todo } from '../data/keeper'
-import { badgeColor, type Post } from '../data/community'
+import type { Post } from '../data/community'
 import { badgeOf, displayName } from '../app/auth'
 import { ADOPT_MODE_LABEL, ADOPT_STATUS_LABEL, ADOPT_STATUS_TAG } from '../lib/adopt'
 import { md, isoDay } from '../lib/date'
@@ -10,6 +10,7 @@ import { fmtDur } from '../lib/media'
 import { thumbPath } from '../lib/photo'
 import { publicUrl } from '../lib/supabase'
 import { alarmLbl, hhmm, ruleLbl } from '../lib/todo'
+import { Avatar } from '../ui/kit'
 import { TierBadge } from './TierViews'
 
 export function todoRow(t: Todo, day: string, checks: Check[], T: string) {
@@ -23,66 +24,111 @@ export function todoRow(t: Todo, day: string, checks: Check[], T: string) {
   }
 }
 
-// 글 한 줄: 카드 상자 없이 가는 줄로 나눈다. 분류는 작은 회색 글자, 상태만 색 글자
-export function PostCard({ p, compact }: { p: Post; compact?: boolean }) {
+// 글 분류와 상태 (분류 · 상태를 가운뎃점으로 잇는다)
+function PostKind({ p }: { p: Post }) {
+  const ad = p.attach?.kind === 'adopt' ? p.attach : null
+  return (
+    <span className="post-k">
+      <span>{p.cat}</span>
+      {ad && ad.mode !== 'sale' && <span>{ADOPT_MODE_LABEL[ad.mode]}</span>}
+      {ad?.mode === 'sale' && ad.status && <span className={`st ${ADOPT_STATUS_TAG[ad.status]}`}>{ADOPT_STATUS_LABEL[ad.status]}</span>}
+      {p.has_adopted && <span className="st solid">채택 완료</span>}
+      {p.cat === 'Q&A' && !p.has_adopted && <span className="st warn">답변 대기</span>}
+      {p.hidden && <span className="st warn">숨김</span>}
+    </span>
+  )
+}
+
+function PostCounts({ p }: { p: Post }) {
+  return (
+    <>
+      <span className="cnt" aria-label={`좋아요 ${p.like_count}`}>
+        <Heart size={16} /> {p.like_count}
+      </span>
+      <span className="cnt" aria-label={`댓글 ${p.comment_count}`}>
+        <MessageSquare size={16} /> {p.comment_count}
+      </span>
+    </>
+  )
+}
+
+function MediaThumb({ m, more = 0 }: { m: Post['media'][number]; more?: number }) {
+  return (
+    <span className="mth">
+      {m.thumb && <img src={publicUrl('post-media', m.thumb)} alt="" className="cover" loading="lazy" />}
+      {m.t === 'vid' && (
+        <span className="mth-dur">
+          <Play size={10} fill="currentColor" /> {fmtDur(m.dur ?? 0)}
+        </span>
+      )}
+      {more > 0 && <span className="mth-more">+{more}</span>}
+    </span>
+  )
+}
+
+// 커뮤니티 목록의 글 한 장: 쓴 사람 → 제목과 글 → 사진 → 반응
+export function PostCard({ p }: { p: Post }) {
   const nav = useNavigate()
   const badge = badgeOf(p.author)
-  const qaOpen = p.cat === 'Q&A' && !p.has_adopted
   const media = p.media ?? []
-  // 분양·홍보 글: 글 종류와 분양 상태, 개체·분양가·지역 한 줄
+  // 분양·홍보 글: 개체·분양가·지역 한 줄
   const ad = p.attach?.kind === 'adopt' ? p.attach : null
-  const adLine = ad ? [ad.animal && `${ad.animal.name || '이름 없음'} · ${ad.animal.morph || '모프 미정'}`, ad.mode === 'sale' && (ad.price || '분양가 문의'), ad.region].filter(Boolean).join(' · ') : ''
+  const adLine = ad ? [ad.animal && `${ad.animal.name || '이름 없음'} · ${ad.animal.morph || '모프 미정'}`, ad.region].filter(Boolean).join(' · ') : ''
   return (
-    <div className="post" data-test="post-card" onClick={() => nav(`/community/${p.id}`)}>
-      <div className="post-k">
-        <span>{p.cat}</span>
-        {ad && !compact && <span>{ADOPT_MODE_LABEL[ad.mode]}</span>}
-        {ad?.mode === 'sale' && ad.status && <span className={`st ${ADOPT_STATUS_TAG[ad.status]}`}>{ADOPT_STATUS_LABEL[ad.status]}</span>}
-        {p.has_adopted && <span className="st solid">채택 완료</span>}
-        {qaOpen && !compact && <span className="st warn">답변 대기</span>}
-        {p.attach && !ad && !compact && <span>기록 첨부</span>}
-        {p.hidden && <span className="st warn">숨김</span>}
-      </div>
-      <div className="post-t">{p.title}</div>
-      {!compact && adLine && <div className="post-x ellipsis">{adLine}</div>}
-      {!compact && p.body && <div className="post-b ellipsis">{p.body}</div>}
-      {!compact && media.length > 0 && (
-        <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
-          {media.slice(0, 4).map((m, i) => (
-            <div key={i} style={{ position: 'relative', width: 64, height: 64, borderRadius: 10, overflow: 'hidden', background: 'var(--surface2)', flex: 'none' }}>
-              {m.thumb && <img src={publicUrl('post-media', m.thumb)} alt="" className="cover" loading="lazy" />}
-              {m.t === 'vid' && (
-                <span style={{ position: 'absolute', left: 4, bottom: 4, display: 'flex', alignItems: 'center', gap: 2, fontSize: 10, fontWeight: 600, color: '#fff', background: 'rgba(22,24,29,.75)', padding: '2px 5px', borderRadius: 4 }}>
-                  <Play size={9} fill="currentColor" /> {fmtDur(m.dur ?? 0)}
-                </span>
-              )}
-            </div>
-          ))}
-          {media.length > 4 && (
-            <div style={{ width: 64, height: 64, borderRadius: 10, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 600, color: 'var(--sub)', flex: 'none' }}>
-              +{media.length - 4}
-            </div>
-          )}
-        </div>
-      )}
-      <div className="post-m">
-        <span>{displayName(p.author)}</span>
-        {badge && (
-          <span className="tag dark" style={{ background: badgeColor(badge) }}>
-            {badge}
+    <button type="button" className="post" data-test="post-card" onClick={() => nav(`/community/${p.id}`)}>
+      <span className="post-by">
+        <Avatar name={displayName(p.author)} url={p.author?.avatar_url} size={36} />
+        <span className="grow">
+          <span className="post-who">
+            <b className="ellipsis">{displayName(p.author)}</b>
+            {badge && <span className="tag dark">{badge}</span>}
+            {p.author && p.author.role !== 'admin' && <TierBadge hz={p.author.hz} />}
           </span>
-        )}
-        {p.author && p.author.role !== 'admin' && <TierBadge hz={p.author.hz} />}
-        {!compact && <span>· {md(isoDay(p.created_at))}</span>}
-        <span style={{ flex: 1 }} />
-        <span className="cnt">
-          <Heart size={14} /> {p.like_count}
+          <span className="post-k">
+            <span>{md(isoDay(p.created_at))}</span>
+            <PostKind p={p} />
+          </span>
         </span>
-        <span className="cnt">
-          <MessageSquare size={14} /> {p.comment_count}
+      </span>
+      <span className="post-t">{p.title}</span>
+      {ad?.mode === 'sale' && <span className="post-price">{ad.price || '분양가 문의'}</span>}
+      {adLine && <span className="post-x">{adLine}</span>}
+      {p.body && <span className="post-b">{p.body}</span>}
+      {media.length > 0 && (
+        <span className={`post-media n${Math.min(media.length, 3)}`}>
+          {media.slice(0, 3).map((m, i) => (
+            <MediaThumb key={i} m={m} more={i === 2 ? media.length - 3 : 0} />
+          ))}
         </span>
-      </div>
-    </div>
+      )}
+      <span className="post-m">
+        <PostCounts p={p} />
+        {p.attach && !ad && <span className="post-att">기록 첨부</span>}
+      </span>
+    </button>
+  )
+}
+
+// 홈의 인기글 한 줄: 제목과 반응, 사진이 있으면 오른쪽에 작게
+export function PostRow({ p }: { p: Post }) {
+  const nav = useNavigate()
+  const m = p.media?.[0]
+  return (
+    <button type="button" className="row" data-test="post-card" onClick={() => nav(`/community/${p.id}`)}>
+      <span className="grow">
+        <PostKind p={p} />
+        <span className="row-t two">{p.title}</span>
+        <span className="post-m">
+          <span className="ellipsis">{displayName(p.author)}</span>
+          <PostCounts p={p} />
+        </span>
+      </span>
+      {m && (
+        <span style={{ width: 64, height: 64, flex: 'none' }}>
+          <MediaThumb m={m} />
+        </span>
+      )}
+    </button>
   )
 }
 

@@ -16,12 +16,14 @@ export default function ProductPage() {
   if (!p) {
     return (
       <Screen title="제품" back="/">
-        <div className="empty-card" style={{ margin: 18 }}>
-          <div style={{ fontSize: 15, fontWeight: 600 }}>제품을 찾을 수 없어요</div>
-          <div className="hint">QR이 오래됐거나 주소가 잘못됐을 수 있어요</div>
-          <button type="button" className="btn btn-primary btn-sm" style={{ padding: '0 18px' }} onClick={() => nav('/', { replace: true })}>
-            홈으로
-          </button>
+        <div className="page">
+          <div className="empty-card">
+            <div className="row-t">제품을 찾을 수 없어요</div>
+            <div className="hint">QR이 오래됐거나 주소가 잘못됐을 수 있어요</div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => nav('/', { replace: true })}>
+              홈으로
+            </button>
+          </div>
         </div>
       </Screen>
     )
@@ -38,18 +40,18 @@ export default function ProductPage() {
     <Screen title="와구와구" back="/">
       <div className="page">
         <ProductInfo p={p} />
-        {k.error && <ErrorBox error={k.error} onRetry={k.retry} />}
-        <div className="card card-pad" style={{ display: k.error ? 'none' : 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ fontSize: 15, fontWeight: 600 }}>이 사료로 급여 기록</div>
-          <div className="hint" style={{ fontSize: 13 }}>
-            {mine
-              ? '내 사료로 기억돼 있어요 · 급여 기록의 먹이에 먼저 골라져요'
-              : '버튼을 누르면 이 기기가 내 사료로 기억해서, 급여 기록의 먹이에 먼저 골라져요'}
-          </div>
-          <button type="button" data-test="product-start" className="btn btn-primary" onClick={go} disabled={k.loading}>
-            {k.loading ? '불러오는 중…' : has ? '이 사료로 급여 기록하기' : '개체 등록하고 급여 기록 시작'}
-          </button>
-        </div>
+        {k.error ? (
+          <ErrorBox error={k.error} onRetry={k.retry} />
+        ) : (
+          <>
+            <button type="button" data-test="product-start" className="btn btn-primary" onClick={go} disabled={k.loading}>
+              {k.loading ? '불러오는 중…' : has ? '이 사료로 급여 기록하기' : '개체 등록하고 급여 기록 시작'}
+            </button>
+            <div className="hint">
+              {mine ? '내 사료로 기억돼 있어요. 급여 기록의 먹이에 먼저 골라져요.' : '버튼을 누르면 이 기기가 내 사료로 기억해서, 급여 기록의 먹이에 먼저 골라져요.'}
+            </div>
+          </>
+        )}
       </div>
     </Screen>
   )

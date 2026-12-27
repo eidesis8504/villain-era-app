@@ -1,6 +1,6 @@
 // 증상 기록·진료 기록 시트
 import { useState } from 'react'
-import { X } from 'lucide-react'
+import { Camera } from 'lucide-react'
 import { useMe } from '../app/auth'
 import { useUI } from '../app/ui'
 import { useHealthPhotoUrls } from '../data/health'
@@ -11,7 +11,7 @@ import { nm } from '../lib/format'
 import { HEALTH_AREAS, HEALTH_NOTICE, LEVEL_LABEL, MAX_HEALTH_PHOTOS, type HealthArea, type HealthLog, type VetVisit } from '../lib/health'
 import { removeFiles, resizeImage, upload } from '../lib/media'
 import { errMsg, supabase } from '../lib/supabase'
-import { Chips, Field, Seg, Sheet } from '../ui/kit'
+import { Chips, Field, PicAdd, PicItem, Seg, Sheet } from '../ui/kit'
 
 type Draft = { path: string } | { blob: Blob; url: string }
 
@@ -105,66 +105,47 @@ export function SymptomSheet({ animal, edit, onClose }: { animal: Animal; edit?:
 
   return (
     <Sheet title={`${edit ? '증상 수정' : '증상 기록'} · ${nm(animal)}`} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className="stack">
         <Field label="부위" req error={tried && !area && '부위를 골라 주세요'}>
           <Chips wrap items={HEALTH_AREAS.map((a) => [a, a] as const)} value={area as HealthArea} onChange={setArea} />
         </Field>
         <Field label="정도">
-          <Seg height={40} items={([1, 2, 3] as const).map((n) => [n, LEVEL_LABEL[n]] as const)} value={level} onChange={setLevel} />
+          <Seg items={([1, 2, 3] as const).map((n) => [n, LEVEL_LABEL[n]] as const)} value={level} onChange={setLevel} />
         </Field>
         <Field label={`사진 · 최대 ${MAX_HEALTH_PHOTOS}장 · 나만 볼 수 있어요`}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="pics">
             {photos.map((p, i) => (
-              <div key={i} style={{ position: 'relative', width: 72, height: 72, borderRadius: 10, overflow: 'hidden', background: 'var(--seg)' }}>
-                <img src={'path' in p ? urls[p.path] : p.url} alt="" className="cover" />
-                <button
-                  type="button"
-                  aria-label={`사진 ${i + 1} 빼기`}
-                  onClick={() => setPhotos((s) => s.filter((_, j) => j !== i))}
-                  style={{ position: 'absolute', top: 0, right: 0, width: 44, height: 44, padding: 2, display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-end' }}
-                >
-                  <span style={{ width: 22, height: 22, borderRadius: 11, background: 'rgba(22,24,29,.7)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <X size={14} />
-                  </span>
-                </button>
-              </div>
+              <PicItem key={i} src={'path' in p ? urls[p.path] : p.url} label={`사진 ${i + 1} 빼기`} onRemove={() => setPhotos((s) => s.filter((_, j) => j !== i))} />
             ))}
-            {photos.length < MAX_HEALTH_PHOTOS && (
-              <label className="btn btn-plain" style={{ width: 72, height: 72, fontSize: 22, cursor: 'pointer' }}>
-                +
-                <input type="file" accept="image/*" multiple disabled={photoBusy} style={{ display: 'none' }} onChange={(e) => (addPhotos(e.target.files), (e.target.value = ''))} />
-              </label>
-            )}
+            {photos.length < MAX_HEALTH_PHOTOS && <PicAdd label="사진" icon={<Camera size={20} />} multiple disabled={photoBusy} onPick={addPhotos} />}
           </div>
         </Field>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 10 }}>
-          <Field label="날짜" error={dErr}>
-            <input type="date" className={`input mono${dErr ? ' bad' : ''}`} value={date} min={min} max={today()} onChange={(e) => setDate(e.target.value)} />
-          </Field>
-          <Field label={`메모 · 선택 · ${note.length}/300`}>
-            <textarea
-              className="input"
-              style={{ height: 80, fontSize: 15, lineHeight: 1.5, padding: 10 }}
-              value={note}
-              maxLength={300}
-              onChange={(e) => setNote(e.target.value.slice(0, 300))}
-              placeholder="예: 오른쪽 뒷다리에 딱지, 식욕은 보통"
-            />
-          </Field>
-        </div>
+        <Field label="날짜" error={dErr}>
+          <input type="date" className={`input mono${dErr ? ' bad' : ''}`} value={date} min={min} max={today()} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        <Field label={`메모 · 선택 · ${note.length}/300`}>
+          <textarea
+            className="input"
+            rows={2}
+            value={note}
+            maxLength={300}
+            onChange={(e) => setNote(e.target.value.slice(0, 300))}
+            placeholder="예: 오른쪽 뒷다리에 딱지, 식욕은 보통"
+          />
+        </Field>
         <div className="hint">{HEALTH_NOTICE}</div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="acts">
           {edit && (
-            <button type="button" className="btn btn-outline" style={{ flex: 'none', padding: '0 14px', fontSize: 14 }} onClick={() => save(edit.resolved_on ? null : today())} disabled={busy || photoBusy}>
+            <button type="button" className="btn btn-outline" onClick={() => save(edit.resolved_on ? null : today())} disabled={busy || photoBusy}>
               {edit.resolved_on ? '진행 중으로' : '해결'}
             </button>
           )}
           {edit && (
-            <button type="button" className={`btn btn-danger${cfmDel ? ' on' : ''}`} style={{ flex: 'none', padding: '0 14px', fontSize: 14 }} onClick={del} disabled={busy}>
+            <button type="button" className={`btn btn-danger${cfmDel ? ' on' : ''}`} onClick={del} disabled={busy}>
               {cfmDel ? '한 번 더' : '삭제'}
             </button>
           )}
-          <button type="button" data-test="symptom-save" className="btn btn-primary" style={{ flex: 1 }} onClick={() => save()} disabled={busy || photoBusy}>
+          <button type="button" data-test="symptom-save" className="btn btn-primary" onClick={() => save()} disabled={busy || photoBusy}>
             {photoBusy ? '사진 준비 중…' : busy ? '저장 중…' : edit ? '수정 저장' : '저장'}
           </button>
         </div>
@@ -234,8 +215,8 @@ export function VetSheet({ animal, edit, onClose }: { animal: Animal; edit?: Vet
 
   return (
     <Sheet title={`${edit ? '진료 수정' : '진료 기록'} · ${nm(animal)}`} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      <div className="stack">
+        <div className="duo">
           <Field label="진료일" error={dErr}>
             <input type="date" className={`input mono${dErr ? ' bad' : ''}`} value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
           </Field>
@@ -255,13 +236,13 @@ export function VetSheet({ animal, edit, onClose }: { animal: Animal; edit?: Vet
         <Field label="비용 · 선택 · 원" error={costErr}>
           <input className={`input mono${costErr ? ' bad' : ''}`} inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0" />
         </Field>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="acts">
           {edit && (
-            <button type="button" className={`btn btn-danger${cfmDel ? ' on' : ''}`} style={{ flex: 'none', padding: '0 14px', fontSize: 14 }} onClick={del} disabled={busy}>
+            <button type="button" className={`btn btn-danger${cfmDel ? ' on' : ''}`} onClick={del} disabled={busy}>
               {cfmDel ? '한 번 더' : '삭제'}
             </button>
           )}
-          <button type="button" data-test="vet-save" className="btn btn-primary" style={{ flex: 1 }} onClick={save} disabled={busy}>
+          <button type="button" data-test="vet-save" className="btn btn-primary" onClick={save} disabled={busy}>
             {busy ? '저장 중…' : edit ? '수정 저장' : '저장'}
           </button>
         </div>

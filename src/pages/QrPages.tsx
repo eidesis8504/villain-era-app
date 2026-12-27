@@ -39,39 +39,37 @@ export function QrPage() {
 
   return (
     <Screen title="QR 라벨" back={`/animals/${a.id}`}>
-      <div style={{ padding: '8px 18px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ background: '#fff', border: '1.5px solid var(--ink)', borderRadius: 10, padding: 16, display: 'grid', gridTemplateColumns: '132px 1fr', gap: 14, alignItems: 'center' }}>
+      <div className="page">
+        <div className="card qr-label">
           <QrGrid n={n} cells={cells} size={132} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-            <span className="mono" style={{ fontWeight: 600, fontSize: 11, letterSpacing: '.1em', color: 'var(--blue)' }}>
-              VILLAIN ERA
-            </span>
-            <span className="mono" style={{ fontWeight: 600, fontSize: 17, overflowWrap: 'anywhere' }}>
-              {a.code}
-            </span>
-            <span style={{ fontSize: 15, fontWeight: 600 }}>{nm(a)}</span>
-            <span style={{ fontSize: 12, color: 'var(--sub)' }}>
+          <div className="grow">
+            <div className="qr-brand">VILLAIN ERA</div>
+            <div className="qr-code code">{a.code}</div>
+            <div className="row-t">{nm(a)}</div>
+            <div className="meta">
               {sexLbl(a.sex)} · {a.morph}
-            </span>
-            <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-              HATCH {a.hatch_date ?? '미상'}
-            </span>
-            <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>
-              부 {parents.sire} · 모 {parents.dam}
-            </span>
+            </div>
+            <div className="meta">해칭 {a.hatch_date ?? '미상'}</div>
+            <div className="meta">
+              부 <span className="code">{parents.sire}</span>
+            </div>
+            <div className="meta">
+              모 <span className="code">{parents.dam}</span>
+            </div>
           </div>
         </div>
-        <div style={{ fontSize: 12, color: 'var(--muted)', textAlign: 'center' }}>50 × 30 mm 라벨 · 사육장 전면에 부착 · 휴대폰 카메라로 찍어도 바로 열려요</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button type="button" className="btn btn-outline" style={{ height: 46, fontSize: 14 }} onClick={save}>
+        <div className="hint">50 × 30 mm 라벨이에요. 사육장 앞에 붙여 두면 휴대폰 카메라로 찍어도 바로 열려요.</div>
+        <div className="btn-row">
+          <button type="button" className="btn btn-outline" onClick={save}>
             이미지 저장
           </button>
-          <button type="button" className="btn btn-primary" style={{ height: 46, fontSize: 14 }} onClick={print}>
+          <button type="button" className="btn btn-primary" onClick={print}>
             라벨 인쇄
           </button>
         </div>
-        <button type="button" className="lnk" style={{ alignSelf: 'center' }} onClick={() => nav('/scan')}>
-          QR 스캔으로 인식해 보기 <ChevronRight size={16} />
+        <button type="button" className="notice" onClick={() => nav('/scan')}>
+          <span className="grow">QR 스캔으로 인식해 보기</span>
+          <ChevronRight size={18} className="chev" />
         </button>
       </div>
     </Screen>
@@ -89,11 +87,13 @@ export function AnimalByCode() {
   if (k.loading || k.fetching) return <Screen title="개체 찾기" back="/animals"><Spinner center /></Screen>
   return (
     <Screen title="개체 찾기" back="/animals">
-      <div className="empty-card" style={{ margin: 18 }}>
-        <div style={{ fontSize: 15, fontWeight: 600 }}>
-          <span className="mono">{c}</span> 개체가 내 목록에 없어요
+      <div className="page">
+        <div className="empty-card">
+          <div className="row-t">
+            <span className="code">{c}</span> 개체가 내 목록에 없어요
+          </div>
+          <div className="hint">다른 사육자의 라벨이거나 아직 분양받지 않은 개체예요</div>
         </div>
-        <div className="hint">다른 사육자의 라벨이거나 아직 분양받지 않은 개체예요</div>
       </div>
     </Screen>
   )

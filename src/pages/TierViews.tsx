@@ -16,15 +16,17 @@ export function TierBadge({ hz }: { hz: number | null | undefined }) {
 export function TierTable({ hz }: { hz: number }) {
   const mine = tierOf(hz).key
   return (
-    <div className="tier-table" data-test="tier-table">
+    <div className="rows log" data-test="tier-table">
       {TIERS.map((t, i) => {
         const next = TIERS[i + 1]
         const on = t.key === mine
         return (
-          <div key={t.key} className={`tier-row${on ? ' on' : ''}`} data-test="tier-row" data-on={on ? '1' : '0'}>
-            <span className={`tier-badge tier-${t.key}`}>{t.name}</span>
-            <span className="mono tier-range">{next ? `${t.min} ~ ${next.min - 1} Hz` : `${t.min} Hz 이상`}</span>
-            {on && <span className="tier-me">내 등급</span>}
+          <div key={t.key} className="row" data-test="tier-row" data-on={on ? '1' : '0'}>
+            <span className="grow">
+              <span className={`tier-badge tier-${t.key}`}>{t.name}</span>
+            </span>
+            {on && <span className="tag blue">내 등급</span>}
+            <span className="row-v">{next ? `${t.min} ~ ${next.min - 1} Hz` : `${t.min} Hz 이상`}</span>
           </div>
         )
       })}
@@ -45,16 +47,16 @@ export function TierParts({ parts }: { parts: TierPart[] }) {
   return (
     <div className="tier-parts" data-test="tier-parts">
       {groups.map((g) => (
-        <div key={g.group} className="tier-group">
-          <div className="tier-group-head">
-            <span>{g.group}</span>
-            <span className="mono">{hzText(g.hz)}</span>
+        <div key={g.group} className="card card-pad">
+          <div className="sec-h">
+            <span className="row-t">{g.group}</span>
+            <b>{hzText(g.hz)}</b>
           </div>
           {g.items.map((p) => (
             <div key={p.k} className={`tier-part${p.hz < 0 ? ' minus' : ''}`} data-test="tier-part">
-              <div className="tier-part-label">{PART_INFO[p.k].label}</div>
+              <div>{PART_INFO[p.k].label}</div>
               <div className="tier-part-line">{partLine(p)}</div>
-              <div className="hint">{PART_INFO[p.k].hint}</div>
+              <div className="meta">{PART_INFO[p.k].hint}</div>
             </div>
           ))}
         </div>

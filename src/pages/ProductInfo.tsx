@@ -3,10 +3,10 @@ import type { Product } from '../lib/products'
 
 export function ProductInfo({ p, compact }: { p: Product; compact?: boolean }) {
   return (
-    <div className="product-card" data-test="product-info">
+    <div className="card card-pad stack" data-test="product-info">
       <div>
-        <div className="product-name">{p.name}</div>
-        {p.form && <div className="product-form">{p.form}</div>}
+        <h2 className="pd-t">{p.name}</h2>
+        {p.form && <div className="meta">{p.form}</div>}
       </div>
       {p.species && (
         <div>
@@ -17,7 +17,7 @@ export function ProductInfo({ p, compact }: { p: Product; compact?: boolean }) {
       {p.guide.length > 0 && (
         <div>
           <div className="label">급여 방법</div>
-          <ol className="product-list">
+          <ol className="ul">
             {p.guide.map((g) => (
               <li key={g}>{g}</li>
             ))}
@@ -26,8 +26,8 @@ export function ProductInfo({ p, compact }: { p: Product; compact?: boolean }) {
       )}
       {p.cautions.length > 0 && (
         <details open={!compact}>
-          <summary style={{ padding: '12px 0', margin: '-12px 0' }}>보관·주의사항</summary>
-          <ul className="product-list">
+          <summary>보관·주의사항</summary>
+          <ul className="ul">
             {p.cautions.map((c) => (
               <li key={c}>{c}</li>
             ))}

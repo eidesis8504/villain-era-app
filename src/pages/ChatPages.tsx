@@ -9,7 +9,6 @@ import { useViewport } from '../app/layout'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
 import { markRoomRead, peerOf, readMessages, sendMessage, useMessages, useRoom, useRooms, useSupportRoomId } from '../data/chat'
-import { badgeColor } from '../data/community'
 import { useRefresh } from '../data/keeper'
 import { NOT_A_PARTY } from '../lib/adopt'
 import { canSend, CHAT_MAX, CHAT_SAFETY, isUnread, mergeMessage, MESSAGE_PAGE, previewText, restAfter, type ChatMessage } from '../lib/chat'
@@ -208,7 +207,6 @@ export function ChatThread({
         type="button"
         data-test="chat-send"
         className={`btn btn-primary${canSend(text) ? '' : ' off'}`}
-        style={{ width: 64, height: 46, padding: 0, fontSize: 14, flex: 'none' }}
         onClick={send}
         disabled={busy}
       >
@@ -220,9 +218,11 @@ export function ChatThread({
   const footer = (
     <>
       {fresh && (
-        <button type="button" data-test="chat-fresh" className="btn btn-plain btn-sm" style={{ width: '100%' }} onClick={toEnd}>
-          새 메시지 보기
-        </button>
+        <div className="foot">
+          <button type="button" data-test="chat-fresh" className="btn btn-plain btn-sm" onClick={toEnd}>
+            새 메시지 보기
+          </button>
+        </div>
       )}
       {!readOnly && composer}
     </>
@@ -253,14 +253,14 @@ export function ChatListPage() {
   const rooms = q.data ?? []
   return (
     <Screen title="채팅">
-      <div className="page" style={{ gap: 0 }}>
+      <div className="page">
         {q.isPending && <Spinner center />}
         {q.error && !q.data && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
         {q.data && !rooms.length && (
-          <div className="empty" data-test="chat-none" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, paddingTop: 56 }}>
-            <div style={{ fontSize: 17, fontWeight: 600, color: 'var(--ink)' }}>아직 대화가 없어요</div>
-            <div style={{ lineHeight: 1.6, maxWidth: 280 }}>분양·홍보 글의 ‘채팅으로 문의’나 글·댓글의 메뉴에서 대화를 시작할 수 있어요</div>
-            <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={() => nav('/community')}>
+          <div className="empty-card" data-test="chat-none">
+            <div className="row-t">아직 대화가 없어요</div>
+            <div className="hint">분양·홍보 글의 ‘채팅으로 문의’나 글·댓글의 메뉴에서 대화를 시작할 수 있어요</div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => nav('/community')}>
               커뮤니티 보기
             </button>
           </div>
@@ -275,7 +275,6 @@ export function ChatListPage() {
                   key={r.id}
                   name={displayName(p)}
                   badge={badge}
-                  badgeBg={badgeColor(badge)}
                   hz={p && p.role !== 'admin' ? p.hz : null}
                   avatarUrl={p?.avatar_url}
                   note={r.post?.title}
@@ -288,9 +287,10 @@ export function ChatListPage() {
             })}
           </div>
         )}
-        <div className="hint" style={{ marginTop: 16 }}>
-          운영자에게 문의하려면 전체 › 도움말·문의
-        </div>
+        <Link to="/inquiry" className="notice">
+          <span className="grow">운영자에게 문의하기</span>
+          <ChevronRight size={18} className="chev" />
+        </Link>
       </div>
     </Screen>
   )
@@ -312,8 +312,11 @@ export function ChatRoomPage() {
   if (!r || !peer || r.kind !== 'dm' || (r.user_a !== uid && r.user_b !== uid)) {
     return (
       <Screen title="채팅" back="/chat">
-        <div className="empty" data-test="chat-missing" style={{ padding: '30px 18px', lineHeight: 1.6 }}>
-          없는 대화예요 · 상대가 계정을 지웠거나 내가 차단한 회원일 수 있어요
+        <div className="page">
+          <div className="empty-card" data-test="chat-missing">
+            <div className="row-t">없는 대화예요</div>
+            <div className="hint">상대가 계정을 지웠거나 내가 차단한 회원일 수 있어요</div>
+          </div>
         </div>
       </Screen>
     )
@@ -331,15 +334,13 @@ export function ChatRoomPage() {
         top={
           <>
             {r.post && (
-              <Link to={`/community/${r.post.id}`} className="chat-post" data-test="chat-post">
+              <Link to={`/community/${r.post.id}`} className="notice" data-test="chat-post">
                 <span className="tag">글</span>
-                <span className="ellipsis" style={{ flex: 1, minWidth: 0 }}>
-                  {r.post.title}
-                </span>
-                <ChevronRight size={16} className="chev" />
+                <span className="grow ellipsis">{r.post.title}</span>
+                <ChevronRight size={18} className="chev" />
               </Link>
             )}
-            <div className="hint chat-safety" data-test="chat-safety">
+            <div className="hint" data-test="chat-safety">
               {CHAT_SAFETY} {NOT_A_PARTY}
             </div>
           </>
@@ -375,12 +376,11 @@ export function InquiryPage() {
       placeholder="운영자에게 문의할 내용을 적어 주세요"
       top={
         <>
-          <Link to="/support" className="chat-post" data-test="inquiry-help">
-            <span className="tag">도움말</span>
-            <span style={{ flex: 1 }}>자주 묻는 질문 먼저 보기</span>
-            <ChevronRight size={16} className="chev" />
+          <Link to="/support" className="notice" data-test="inquiry-help">
+            <span className="grow">자주 묻는 질문 먼저 보기</span>
+            <ChevronRight size={18} className="chev" />
           </Link>
-          <div className="hint chat-safety" data-test="inquiry-note">
+          <div className="hint" data-test="inquiry-note">
             운영자에게 보내는 1:1 문의예요. 답변이 오면 알림으로 알려 드려요.
           </div>
         </>
@@ -429,8 +429,11 @@ export function AdminChatPage() {
   if (!r || r.kind !== 'dm') {
     return (
       <Screen title="신고된 대화" back={back}>
-        <div className="empty" style={{ padding: '30px 18px', lineHeight: 1.6 }}>
-          볼 수 없는 대화예요 · 신고가 이미 처리됐거나 없는 대화예요
+        <div className="page">
+          <div className="empty-card">
+            <div className="row-t">볼 수 없는 대화예요</div>
+            <div className="hint">신고가 이미 처리됐거나 없는 대화예요</div>
+          </div>
         </div>
       </Screen>
     )
@@ -448,7 +451,7 @@ export function AdminChatPage() {
       isMine={(s) => !!reported && s !== reported}
       label={name}
       top={
-        <div className="hint chat-safety" data-test="admin-chat-note">
+        <div className="hint" data-test="admin-chat-note">
           신고가 열려 있는 동안만 볼 수 있어요. 검증 현황 › 신고에서 기각하거나 이용 제한으로 처리하면 다시 볼 수 없어요.
         </div>
       }

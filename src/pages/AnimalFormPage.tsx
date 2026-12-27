@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { Camera } from 'lucide-react'
 import { useMe } from '../app/auth'
 import { Screen, useBack } from '../app/Screen'
 import { useUI } from '../app/ui'
@@ -272,101 +273,61 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
   }
 
   return (
-    <Screen title={editing ? '개체 정보 수정' : '개체 등록'} back={id ? `/animals/${id}` : '/animals'}>
-      <div style={{ padding: '8px 18px 28px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div>
-          <div className="label">
-            개체 ID <span className="req">*</span>
-          </div>
-          {editing ? (
-            <div className="input locked mono" style={{ display: 'flex', alignItems: 'center', fontWeight: 600 }}>
-              {f.code}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <div
-                data-test="animal-id"
-                className="input mono ellipsis"
-                style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', fontWeight: 600, letterSpacing: '.03em', border: '1.5px solid var(--input)' }}
-              >
-                {f.code}
-              </div>
-              <button
-                type="button"
-                data-test="animal-id-regen"
-                className="btn btn-outline"
-                style={{ height: 46, padding: '0 14px', fontSize: 14, flex: 'none' }}
-                onClick={() => set({ code: newAnimalCode(new Set(k.animals.map((a) => a.code).concat(f.code))) })}
-              >
-                새로 생성
-              </button>
-            </div>
-          )}
-          <div className="hint" style={{ marginTop: 6 }}>
-            {editing ? '등록된 ID는 혈통 연결 때문에 바꿀 수 없어요' : '영문 대문자·숫자 10자리로 자동 생성돼요 · 등록 후에는 바꿀 수 없어요'}
-          </div>
+    <Screen
+      title={editing ? '개체 정보 수정' : '개체 등록'}
+      back={id ? `/animals/${id}` : '/animals'}
+      footer={
+        <div className="foot">
+          <button type="button" className="btn btn-primary" onClick={save} disabled={busy || photoBusy}>
+            {busy ? '저장 중…' : editing ? '수정 완료' : '개체 등록'}
+          </button>
         </div>
-
-        <div>
-          <div className="label">
-            종 <span className="req">*</span>
-          </div>
-          {spLock ? (
-            <>
-              <div className="input locked" style={{ display: 'flex', alignItems: 'center', fontWeight: 600 }}>
-                {f.species}
-              </div>
-              <div className="hint" style={{ marginTop: 6 }}>
-                혈통·산란 기록이 연결된 개체는 종을 바꿀 수 없어요
-              </div>
-            </>
-          ) : (
-            <Seg label="종" testId="animal-species" height={38} items={SPECIES_NAMES.map((s) => [s, s] as const)} value={f.species} onChange={pickSp} />
-          )}
-        </div>
-
-        <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-          <label
-            className="ph-stripes"
-            style={{ position: 'relative', width: 88, height: 88, borderRadius: 10, flex: 'none', cursor: 'pointer', fontSize: 12 }}
-          >
-            {photoUrl ? <img src={photoUrl} alt="" /> : <span>+ 사진</span>}
-            <input
-              type="file"
-              accept="image/*"
-              aria-label={photoUrl ? '대표 사진 바꾸기' : '대표 사진 고르기'}
-              onChange={(e) => {
-                pickPhoto(e.target.files?.[0])
-                e.target.value = ''
-              }}
-              style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
-            />
-          </label>
-          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div className="label" style={{ marginBottom: 0 }}>
-              대표 사진
-            </div>
-            <div className="hint">{photoBusy ? '사진을 준비하는 중…' : '촬영 또는 앨범에서 선택 · 자르지 않고 큰 사진으로 저장해요'}</div>
+      }
+    >
+      <div className="page">
+        <Field label="대표 사진" hint={<div className="hint">{photoBusy ? '사진을 준비하는 중…' : '자르지 않고 원래 비율로 저장해요'}</div>}>
+          <div className="by">
+            <label className="pic xl pic-add">
+              {photoUrl ? (
+                <img src={photoUrl} alt="" className="cover" />
+              ) : (
+                <>
+                  <Camera size={22} />
+                  사진
+                </>
+              )}
+              <input
+                type="file"
+                accept="image/*"
+                aria-label={photoUrl ? '대표 사진 바꾸기' : '대표 사진 고르기'}
+                onChange={(e) => {
+                  pickPhoto(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
+            </label>
             {photoUrl && (
-              <button
-                type="button"
-                onClick={() => set({ photo: null, photoPath: null })}
-                style={{ fontSize: 12, fontWeight: 600, color: 'var(--warn)', alignSelf: 'flex-start', padding: '14px 14px 14px 0', margin: '-10px 0' }}
-              >
+              <button type="button" className="btn btn-danger btn-xs" onClick={() => set({ photo: null, photoPath: null })}>
                 사진 삭제
               </button>
             )}
           </div>
-        </div>
+        </Field>
 
         <Field label="이름">
           <input className="input" value={f.name} maxLength={30} onChange={(e) => set({ name: e.target.value })} placeholder="비워두면 '이름 없음'" />
         </Field>
 
-        <div>
-          <div className="label">성별</div>
+        <Field label="종" req hint={spLock && <div className="hint">혈통·산란 기록이 연결된 개체는 종을 바꿀 수 없어요</div>}>
+          {spLock ? (
+            <div className="input locked">{f.species}</div>
+          ) : (
+            <Chips wrap items={SPECIES_NAMES.map((s) => [s, s] as const)} value={f.species} onChange={pickSp} testId="animal-species" />
+          )}
+        </Field>
+
+        <Field label="성별">
           <Seg
-            label="성별"
             items={[
               ['F', '암컷'],
               ['M', '수컷'],
@@ -375,7 +336,7 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
             value={f.sex}
             onChange={(sex) => set({ sex })}
           />
-        </div>
+        </Field>
 
         <div>
           <Field label={spi.morphLbl}>
@@ -384,24 +345,20 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
           <Chips label={`${spi.morphLbl} 고르기`} wrap small style={{ marginTop: 8 }} items={spi.morphs.map((m) => [m, m] as const)} value={f.morph} onChange={(morph) => set({ morph })} />
         </div>
 
+        <Field label="해칭일 · 선택" error={tried && hatchBad && '오늘까지의 날짜로 골라 주세요'} hint={<div className="hint">모르면 비워 두세요</div>}>
+          <input type="date" data-test="animal-hatch" className={`input${tried && hatchBad ? ' bad' : ''}`} value={f.hatch} max={today()} onChange={(e) => set({ hatch: e.target.value })} />
+        </Field>
+
         <Field
-          label={
-            <>
-              급여 주기 <span style={{ fontWeight: 400, color: 'var(--muted-2)' }}>· 선택 · 일</span>
-            </>
-          }
+          label="급여 주기 · 선택 · 일"
           error={tried && feedBad && '1일에서 60일 사이의 숫자로 적어 주세요'}
-          hint={
-            <div className="hint" style={{ marginTop: 6 }}>
-              정해 두면 주기를 넘긴 개체를 홈에서 알려 주고, 주기의 2배가 지나면 알림을 보내요. 비워 두면 알리지 않아요. 칸에 보이는 숫자는 참고용이라 개체에 맞게 적어 주세요.
-            </div>
-          }
+          hint={<div className="hint">정해 두면 주기를 넘긴 개체를 홈에서 알려 주고, 주기의 2배가 지나면 알림을 보내요. 비워 두면 알리지 않아요.</div>}
         >
           <input
             type="number"
             inputMode="numeric"
             data-test="feed-every"
-            className={`input mono${tried && feedBad ? ' bad' : ''}`}
+            className={`input${tried && feedBad ? ' bad' : ''}`}
             value={f.feedEvery}
             min={1}
             max={60}
@@ -410,83 +367,80 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
           />
         </Field>
 
-        <Field
-          label={
-            <>
-              해칭일 <span style={{ fontWeight: 400, color: 'var(--muted-2)' }}>· 선택</span>
-            </>
-          }
-          error={tried && hatchBad && '오늘까지의 날짜로 골라 주세요'}
-          hint={
-            <div className="hint" style={{ marginTop: 6 }}>
-              모르면 비워 두세요 · '해칭일 미상'으로 보여요
+        <section className="sec">
+          <h2 className="h-title">부모</h2>
+          <div className="stack">
+            <div className="duo">
+              <Field label="부 (수컷)">
+                <select className="input" value={f.sire} onChange={(e) => set({ sire: e.target.value })}>
+                  <option value="">미상</option>
+                  {parentOpts('M').map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {nm(a)} · {a.code}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="모 (암컷)">
+                <select className="input" value={f.dam} onChange={(e) => set({ dam: e.target.value })}>
+                  <option value="">미상</option>
+                  {parentOpts('F').map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {nm(a)} · {a.code}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             </div>
-          }
-        >
-          <input type="date" data-test="animal-hatch" className={`input mono${tried && hatchBad ? ' bad' : ''}`} value={f.hatch} max={today()} onChange={(e) => set({ hatch: e.target.value })} />
-        </Field>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <Field label="부 (수컷)">
-            <select className="input" value={f.sire} onChange={(e) => set({ sire: e.target.value })}>
-              <option value="">미상 / 선택 안 함</option>
-              {parentOpts('M').map((a) => (
-                <option key={a.id} value={a.id}>
-                  {nm(a)} · {a.code}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="모 (암컷)">
-            <select className="input" value={f.dam} onChange={(e) => set({ dam: e.target.value })}>
-              <option value="">미상 / 선택 안 함</option>
-              {parentOpts('F').map((a) => (
-                <option key={a.id} value={a.id}>
-                  {nm(a)} · {a.code}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <div className="hint" style={{ marginTop: -8 }}>
-          자기 자신과 자손은 부모 목록에서 제외돼요 · 혈통 추적용 부모는 등록 후 상태를 '외부'로 바꿔 두세요
-        </div>
-
-        {pi && (
-          <div className="pair-card" style={{ background: pi.cardBg, borderColor: pi.cardBd, gap: 4 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 13, fontWeight: 600 }}>이 개체의 근친계수</span>
-              <span className="mono" style={{ fontWeight: 600, fontSize: 15, color: pi.msgInk }}>
-                {pi.txt}
-              </span>
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--sub)' }}>부모 관계: {pi.rel}</div>
-            {pi.blocked && (
-              <div className="err">근친 기준을 넘는 부모 조합이에요. 기록은 저장되지만 이 개체는 근친 개체로 남아요.</div>
-            )}
-          </div>
-        )}
-
-        {editing && (
-          <div>
-            <div className="label">상태</div>
-            <Seg
-              label="상태"
-              items={(['keeping', 'sold', 'dead', 'external'] as const).map((s) => [s, STATUS_LABEL[s]] as const)}
-              value={f.status}
-              onChange={(status) => set({ status })}
-            />
-            {unsell && hasCode && (
-              <div className="hint" style={{ marginTop: 6 }}>
-                저장하면 아직 받지 않은 분양 코드도 취소돼요
+            {pi && (
+              <div className={`note${pi.blocked ? ' warn' : ''}`}>
+                <span>
+                  <b>근친계수 {pi.txt}</b> · 부모 관계: {pi.rel}
+                  {pi.blocked && <br />}
+                  {pi.blocked && '근친 기준을 넘는 부모 조합이에요. 저장은 되지만 이 개체는 근친 개체로 남아요.'}
+                </span>
               </div>
             )}
+            <div className="hint">목록에 없는 부모는 먼저 개체로 등록하고 상태를 ‘외부’로 바꿔 두세요</div>
           </div>
-        )}
+        </section>
 
-        <button type="button" className="btn btn-primary" onClick={save} disabled={busy || photoBusy}>
-          {busy ? '저장 중…' : editing ? '수정 완료' : '개체 등록'}
-        </button>
+        <section className="sec">
+          <h2 className="h-title">{editing ? '상태와 ID' : '개체 ID'}</h2>
+          <div className="stack">
+            {editing && (
+              <Field label="상태" hint={unsell && hasCode && <div className="hint">저장하면 아직 받지 않은 분양 코드도 취소돼요</div>}>
+                <Seg
+                  items={(['keeping', 'sold', 'dead', 'external'] as const).map((s) => [s, STATUS_LABEL[s]] as const)}
+                  value={f.status}
+                  onChange={(status) => set({ status })}
+                />
+              </Field>
+            )}
+            <Field
+              label={editing ? '개체 ID' : '자동으로 만든 ID'}
+              hint={<div className="hint">{editing ? '혈통 연결 때문에 바꿀 수 없어요' : '라벨과 분양에 쓰여요. 등록한 뒤에는 바꿀 수 없어요.'}</div>}
+            >
+              {editing ? (
+                <div className="input locked code">{f.code}</div>
+              ) : (
+                <div className="send">
+                  <div data-test="animal-id" className="input locked code">
+                    {f.code}
+                  </div>
+                  <button
+                    type="button"
+                    data-test="animal-id-regen"
+                    className="btn btn-outline"
+                    onClick={() => set({ code: newAnimalCode(new Set(k.animals.map((a) => a.code).concat(f.code))) })}
+                  >
+                    새로 만들기
+                  </button>
+                </div>
+              )}
+            </Field>
+          </div>
+        </section>
       </div>
       {leave.sheet}
     </Screen>

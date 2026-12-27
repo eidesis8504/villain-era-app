@@ -198,7 +198,3 @@ export function useNotifications() {
     },
   })
 }
-
-export function badgeColor(badge: string | null | undefined) {
-  return badge === '전문가' || badge === '운영자' ? 'var(--ink)' : 'var(--blue)'
-}

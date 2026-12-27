@@ -18,14 +18,9 @@ export type PairInfo = {
   txt: string
   blocked: boolean
   verdict: '차단' | '주의' | '가능'
-  vBg: string
-  vInk: string
   rel: string
   common: string
   msg: string
-  msgInk: string
-  cardBg: string
-  cardBd: string
 }
 
 export class Lineage {
@@ -186,8 +181,6 @@ export class Lineage {
       txt: c.toFixed(2) + '%',
       blocked: bl,
       verdict: bl ? '차단' : c > 0 ? '주의' : '가능',
-      vBg: bl ? '#B4540A' : c > 0 ? '#FBEADB' : '#E6EDF7',
-      vInk: bl ? '#fff' : c > 0 ? '#B4540A' : '#0148AB',
       rel: xs ? `다른 종 (${sm} × ${sf})` : unsure && rel === '혈연 없음' ? '확인된 혈연 없음' : rel,
       common: near.length ? near.map((x) => this.label(x)).join(', ') : '없음',
       msg: xs
@@ -199,9 +192,6 @@ export class Lineage {
             : unsure
               ? '등록된 혈통에서는 공통 조상이 없어요 · 부모 미등록'
               : '공통 조상이 없어요 — 페어링 가능',
-      msgInk: bl ? '#B4540A' : c > 0 ? '#7A4513' : '#0148AB',
-      cardBg: bl ? '#FBEADB' : '#fff',
-      cardBd: bl ? '#F0C9A6' : '#E6E3DC',
     }
   }
 }

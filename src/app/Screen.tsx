@@ -73,18 +73,13 @@ export function Screen({
   const side = desk ? `max(32px, calc((100% - ${width}px) / 2))` : tablet ? 'max(0px, calc((100% - 760px) / 2))' : '0px'
   const pad = desk ? `20px ${side} 40px` : `0 ${side}`
   const showHeader = !hideHeader && !!(title || right)
-  // 휴대폰에서 뒤로 가기가 없는 화면(탭의 첫 화면)은 왼쪽에 큰 제목을 둔다
-  const root = !desk && !back
+  // 뒤로 가기가 없는 화면(탭의 첫 화면)은 왼쪽에 큰 제목을 둔다
+  const root = !back
   return (
     <>
       {showHeader && (
-        <div
-          className={`hdr${root ? ' root' : ''}`}
-          style={desk ? ({ '--desk-pad': `max(32px, calc((100% - ${width}px) / 2 + 20px))` } as CSSProperties) : undefined}
-        >
-          {root ? null : desk && !back ? (
-            <span />
-          ) : (
+        <div className={`hdr${root ? ' root' : ''}`} style={{ '--side': side } as CSSProperties}>
+          {!root && (
             <button type="button" className="hdr-back" aria-label="뒤로" onClick={goBack}>
               <ChevronLeft size={24} />
             </button>

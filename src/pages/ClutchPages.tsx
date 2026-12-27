@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { ChevronRight } from 'lucide-react'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
 import { useToday } from '../app/useToday'
-import { useKeeper, useRefresh, type Animal, type Clutch, type Keeper } from '../data/keeper'
+import { useKeeper, useRefresh, type Animal, type Breeder, type Clutch, type Keeper } from '../data/keeper'
 import { useEggChecks, useMatings } from '../data/breeding'
 import { breedTimeline, EGG_STATUS_LABEL, gravidOpen, hatchNote, incubationRange } from '../lib/breeding'
 import { gap, today, yd } from '../lib/date'
 import { dateErr } from '../lib/dateErr'
-import { nm } from '../lib/format'
+import { nm, sexMark } from '../lib/format'
+import { dDay } from '../lib/home'
 import { spInfo, spOf } from '../lib/species'
 import { errMsg, publicUrl, supabase } from '../lib/supabase'
 import { ErrorBox, Field, PairCard, Sheet, Spinner, Stepper } from '../ui/kit'
 import { EggCheckSheet, GravidSheet, maleOptions, MatingSheet } from './BreedingSheets'
+import { AnimalThumb } from './shared'
 
 // 산란 암컷 등록. female을 주면 그 암컷의 페어 수컷만 정하거나 바꾼다
 function BreederSheet({ k, female, onClose }: { k: Keeper; female?: Animal; onClose: () => void }) {
@@ -46,12 +49,11 @@ function BreederSheet({ k, female, onClose }: { k: Keeper; female?: Animal; onCl
 
   return (
     <Sheet title={female ? `페어 수컷 · ${nm(female)}` : '산란 암컷 등록'} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      <div className="stack">
+        <div className="duo">
           <Field label="암컷">
             <select
               className="input"
-              style={{ padding: '0 8px', fontSize: 13 }}
               value={f}
               disabled={!!female}
               onChange={(e) => {
@@ -68,7 +70,7 @@ function BreederSheet({ k, female, onClose }: { k: Keeper; female?: Animal; onCl
             </select>
           </Field>
           <Field label="페어 수컷">
-            <select className="input" style={{ padding: '0 8px', fontSize: 13 }} value={m} onChange={(e) => setM(e.target.value)}>
+            <select className="input" value={m} onChange={(e) => setM(e.target.value)}>
               <option value="">{female ? '미지정' : '나중에 지정'}</option>
               {maleOptions(k, k.A(f), m)}
             </select>
@@ -142,13 +144,13 @@ function ClutchSheet({ k, damId, onClose }: { k: Keeper; damId: string; onClose:
 
   return (
     <Sheet title={`${n}차 산란 등록 · ${nm(dam)}`} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      <div className="stack">
+        <div className="duo">
           <Field label="산란일" error={dErr}>
-            <input type="date" className={`input mono${dErr ? ' bad' : ''}`} style={{ padding: '0 10px', fontSize: 14 }} value={date} max={today()} onChange={(e) => (setDate(e.target.value), setRange(null))} />
+            <input type="date" className={`input mono${dErr ? ' bad' : ''}`} value={date} max={today()} onChange={(e) => (setDate(e.target.value), setRange(null))} />
           </Field>
           <Field label="부 (수컷)" error={tried && !m && '부(수컷)를 골라 주세요'}>
-            <select className="input" style={{ padding: '0 8px', fontSize: 13 }} value={m} onChange={(e) => setM(e.target.value)}>
+            <select className="input" value={m} onChange={(e) => setM(e.target.value)}>
               <option value="">수컷 선택</option>
               <option value={UNKNOWN}>미상</option>
               {maleOptions(k, dam, sire)}
@@ -156,7 +158,7 @@ function ClutchSheet({ k, damId, onClose }: { k: Keeper; damId: string; onClose:
           </Field>
         </div>
         {pi && <PairCard pi={pi} />}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="duo">
           <Field label="알 수">
             <Stepper
               value={eggs}
@@ -172,41 +174,27 @@ function ClutchSheet({ k, damId, onClose }: { k: Keeper; damId: string; onClose:
             <Stepper value={fert} onDec={() => setFert(Math.max(0, fert - 1))} onInc={() => setFert(Math.min(eggs, fert + 1))} />
           </Field>
         </div>
-        <div style={{ fontSize: 13, color: 'var(--sub)' }}>
-          무정란 <b className="mono">{eggs - fert}</b>개는 폐기로 기록돼요 · 유정란은 인큐 중으로 등록
-        </div>
+        <div className="hint">무정란 {eggs - fert}개는 폐기로, 유정란은 인큐 중으로 기록돼요</div>
         {fert > 0 && (
-          <div className="card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, alignItems: 'end' }}>
-              <Field label="인큐 온도 (°C)">
-                <input
-                  className="input mono"
-                  inputMode="decimal"
-                  data-test="incubation-temp"
-                  value={temp}
-                  onChange={(e) => (setTemp(e.target.value), setRange(null))}
-                />
-              </Field>
-              <div style={{ fontSize: 13, color: 'var(--sub)', paddingBottom: 12 }}>
-                {exp ? (
-                  <>
-                    부화 예정 <b className="mono">{yd(exp.from)} ~ {yd(exp.to)}</b>
-                  </>
-                ) : tempOk ? (
-                  '산란일을 고르면 부화 예정을 계산해요'
-                ) : (
-                  '15~40°C 사이로 입력해 주세요'
-                )}
-              </div>
-            </div>
+          <>
+            <Field label="인큐 온도 (°C)" error={!tempOk && '15~40°C 사이로 입력해 주세요'}>
+              <input
+                className={`input${tempOk ? '' : ' bad'}`}
+                inputMode="decimal"
+                data-test="incubation-temp"
+                value={temp}
+                onChange={(e) => (setTemp(e.target.value), setRange(null))}
+              />
+            </Field>
             {exp && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <input type="date" aria-label="부화 예정 시작" className="input mono" value={exp.from} onChange={(e) => setRange({ from: e.target.value, to: exp.to })} />
-                <input type="date" aria-label="부화 예정 끝" className="input mono" value={exp.to} min={exp.from} onChange={(e) => setRange({ from: exp.from, to: e.target.value })} />
-              </div>
+              <Field label="부화 예정" hint={<div className="hint">온도와 종에 맞춘 기본값이에요(감수 전). 7일 전과 당일에 알려 드려요.</div>}>
+                <div className="duo">
+                  <input type="date" aria-label="부화 예정 시작" className="input" value={exp.from} onChange={(e) => setRange({ from: e.target.value, to: exp.to })} />
+                  <input type="date" aria-label="부화 예정 끝" className="input" value={exp.to} min={exp.from} onChange={(e) => setRange({ from: exp.from, to: e.target.value })} />
+                </div>
+              </Field>
             )}
-            <div className="hint">온도별 종 기본값으로 계산한 범위예요(감수 전 기본값) · 직접 고칠 수 있고, 7일 전과 당일에 알려 드려요</div>
-          </div>
+          </>
         )}
         {(err || rangeErr) && <div className="err">{err || rangeErr}</div>}
         <button type="button" data-test="clutch-save" className={`btn btn-primary${bl || dErr ? ' off' : ''}`} onClick={save} disabled={busy}>
@@ -257,11 +245,11 @@ function HatchSheet({ k, clutch, onClose }: { k: Keeper; clutch: Clutch; onClose
 
   return (
     <Sheet title={`${clutch.seq}차 부화 · 폐사 기록`} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ fontSize: 13, color: 'var(--sub)' }}>
-          인큐 중인 알 <b className="mono">{inc}</b>개 · 산란 {yd(clutch.laid_on)} · {gap(clutch.laid_on, today())}일째
+      <div className="stack">
+        <div className="hint">
+          인큐 중인 알 {inc}개 · 산란 {yd(clutch.laid_on)} · {gap(clutch.laid_on, today())}일째
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="duo">
           <Field label="부화">
             <Stepper value={hatched} onDec={() => setHatched(Math.max(0, hatched - 1))} onInc={() => setHatched(Math.min(inc - dead, hatched + 1))} />
           </Field>
@@ -269,29 +257,24 @@ function HatchSheet({ k, clutch, onClose }: { k: Keeper; clutch: Clutch; onClose
             <Stepper warn value={dead} onDec={() => setDead(Math.max(0, dead - 1))} onInc={() => setDead(Math.min(inc - hatched, dead + 1))} />
           </Field>
         </div>
-        <input
-          type="date"
-          aria-label="부화 · 폐사 날짜"
-          className={`input mono${dErr ? ' bad' : ''}`}
-          style={{ fontSize: 14 }}
-          value={date}
-          min={clutch.laid_on}
-          max={today()}
-          onChange={(e) => setDate(e.target.value)}
-        />
-        {dErr && <div className="err">{dErr}</div>}
-        {dead > 0 && <input className="input" aria-label="폐사 사유" value={note} maxLength={100} onChange={(e) => setNote(e.target.value)} placeholder="폐사 사유 (예: 곰팡이, 함몰)" />}
+        <Field label="날짜" error={dErr}>
+          <input type="date" className={`input${dErr ? ' bad' : ''}`} value={date} min={clutch.laid_on} max={today()} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        {dead > 0 && (
+          <Field label="폐사 사유 · 선택">
+            <input className="input" value={note} maxLength={100} onChange={(e) => setNote(e.target.value)} placeholder="예: 곰팡이, 함몰" />
+          </Field>
+        )}
         {hatched > 0 && (
-          <div style={{ background: 'var(--surface)', borderRadius: 10, padding: '12px 14px', fontSize: 13, lineHeight: 1.6, color: 'var(--sub)' }}>
-            <b>자동 등록 예정</b>
-            <br />
-            <span className="mono">{hatched}마리 · VE- ID 자동 생성</span>
-            <br />부 {sire ? `${nm(sire)} ${sire.code}` : '미상'} · 모 {nm(dam)} {dam?.code} 자동 연결
+          <div className="note" style={{ background: 'var(--fill)' }}>
+            <span>
+              <b>{hatched}마리가 새 개체로 등록돼요.</b> VE- ID를 자동으로 만들고 부모(부 {sire ? nm(sire) : '미상'} · 모 {nm(dam)})를 이어 드려요.
+            </span>
           </div>
         )}
         {(over || (tried && hatched + dead === 0)) && <div className="err">{over ? '인큐 중인 알보다 많아요' : '부화 또는 폐사 수를 입력해 주세요'}</div>}
         <button type="button" data-test="hatch-save" className="btn btn-primary" onClick={save} disabled={busy}>
-          {busy ? '저장 중…' : '기록 저장'}
+          {busy ? '저장 중…' : '저장'}
         </button>
       </div>
     </Sheet>
@@ -301,98 +284,92 @@ function HatchSheet({ k, clutch, onClose }: { k: Keeper; clutch: Clutch; onClose
 export function ClutchPage() {
   const nav = useNavigate()
   const k = useKeeper()
+  const T = useToday()
   const [sheet, setSheet] = useState(false)
   const cl = k.clutches
+  const sum = (list: Clutch[], fn: (c: Clutch) => number) => list.reduce((n, c) => n + fn(c), 0)
+
+  // 줄 오른쪽에 적는 지금 상태: 인큐 중 → 산란 예정
+  const now = (b: Breeder, cs: Clutch[]) => {
+    const inc = sum(cs, k.incub)
+    if (inc) {
+      const next = cs.filter((c) => k.incub(c) && c.expected_from).map((c) => c.expected_from!).sort()[0]
+      return { v: `인큐 ${inc}`, sub: next ? `부화 ${dDay(gap(T, next))}` : '' }
+    }
+    if (gravidOpen(b, k.clutches) && b.lay_expected_on) return { v: dDay(gap(T, b.lay_expected_on)), sub: '산란 예정' }
+    return null
+  }
 
   return (
-    <Screen title="산란 관리" back="/" right={k.loading || k.error ? undefined : { label: '+ 암컷', onClick: () => setSheet(true) }} wide>
+    <Screen title="산란 관리" back="/" right={k.loading || k.error ? undefined : { label: '암컷 등록', onClick: () => setSheet(true) }} wide>
       {k.error ? (
         <ErrorBox error={k.error} onRetry={k.retry} />
       ) : k.loading ? (
         <Spinner center />
+      ) : !k.breeders.length ? (
+        <div className="page">
+          <div className="empty-card">
+            <div className="row-t">등록된 산란 암컷이 없어요</div>
+            <div className="hint">암컷을 등록하면 메이팅부터 부화까지 이어서 기록할 수 있어요</div>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setSheet(true)}>
+              산란 암컷 등록
+            </button>
+          </div>
+        </div>
       ) : (
-        <div className="page-grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,340px),1fr))' }}>
-          <div className="card span-all" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, padding: '14px 8px', textAlign: 'center' }}>
+        <div className="page">
+          <div className="card specs four">
             {(
               [
-                [cl.length, '산란', ''],
-                [cl.reduce((n, c) => n + c.eggs, 0), '총 알', ''],
-                [cl.reduce((n, c) => n + k.incub(c), 0), '인큐 중', ''],
-                [cl.reduce((n, c) => n + k.hatched(c).length, 0), '부화', ''],
+                ['산란', cl.length],
+                ['알', sum(cl, (c) => c.eggs)],
+                ['인큐 중', sum(cl, k.incub)],
+                ['부화', sum(cl, (c) => k.hatched(c).length)],
               ] as const
-            ).map(([v, l, col]) => (
-              <div key={l}>
-                <div className="mono" style={{ fontWeight: 600, fontSize: 20, color: col || undefined }}>
-                  {v}
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{l}</div>
+            ).map(([l, v]) => (
+              <div key={l} className="spec">
+                <span>{l}</span>
+                <b>{v}</b>
               </div>
             ))}
           </div>
-          <div className="span-all" style={{ fontSize: 15, fontWeight: 600, paddingTop: 4 }}>
-            산란 암컷
-          </div>
-          {k.breeders.map((b) => {
-            const f = k.A(b.female_id)
-            const m = k.A(b.male_id)
-            const cs = cl.filter((c) => c.dam_id === b.female_id)
-            const inc = cs.reduce((n, c) => n + k.incub(c), 0)
-            const last = cs.reduce((x, c) => (c.laid_on > x ? c.laid_on : x), '')
-            return (
-              <button
-                type="button"
-                key={b.female_id}
-                data-test="breeder-row"
-                className="card"
-                onClick={() => nav(`/clutch/${b.female_id}`)}
-                style={{ padding: 14, display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 10, width: '100%', textAlign: 'left', fontSize: 'inherit' }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div>
-                      <span style={{ fontSize: 16, fontWeight: 600 }}>{nm(f)}</span>{' '}
-                      <span className="code" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                        {f?.code}
+          <section className="sec">
+            <h2 className="h-title">
+              산란 암컷 <span className="sec-n off">{k.breeders.length}</span>
+            </h2>
+            <div className="rows cols">
+              {k.breeders.map((b) => {
+                const f = k.A(b.female_id)
+                const m = k.A(b.male_id)
+                const cs = cl.filter((c) => c.dam_id === b.female_id)
+                const st = now(b, cs)
+                const dead = sum(cs, (c) => c.dead)
+                const last = cs.reduce((x, c) => (c.laid_on > x ? c.laid_on : x), '')
+                return (
+                  <button type="button" key={b.female_id} data-test="breeder-row" className="row" onClick={() => nav(`/clutch/${b.female_id}`)}>
+                    <AnimalThumb path={f?.photo_path ?? null} mark={sexMark(f?.sex ?? 'F')} size={52} />
+                    <span className="grow">
+                      <span className="row-t">{f?.name || f?.code}</span>
+                      <span className="meta">
+                        {m ? `× ${nm(m)}` : '페어 미지정'}
+                        {last && ` · 최근 산란 ${yd(last)}`}
                       </span>
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-                      {f?.morph} · {m ? `× ${nm(m)} ${m.code}` : '페어 미지정'}
-                    </div>
-                  </div>
-                  {inc > 0 && (
-                    <span className="tag pill" style={{ flex: 'none' }}>
-                      인큐 {inc}
+                      <span className="meta">
+                        {cs.length ? `${cs.length}차 · 알 ${sum(cs, (c) => c.eggs)} · 부화 ${sum(cs, (c) => k.hatched(c).length)}${dead ? ` · 폐사 ${dead}` : ''}` : '산란 기록 없음'}
+                      </span>
                     </span>
-                  )}
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, fontSize: 12, color: 'var(--sub)' }}>
-                  <span>
-                    <b className="mono">{cs.length}</b>차
-                  </span>
-                  <span>
-                    알 <b className="mono">{cs.reduce((n, c) => n + c.eggs, 0)}</b>
-                  </span>
-                  <span>
-                    부화 <b className="mono">{cs.reduce((n, c) => n + k.hatched(c).length, 0)}</b>
-                  </span>
-                  <span>
-                    폐사{' '}
-                    <b className="mono" style={{ color: 'var(--warn)' }}>
-                      {cs.reduce((n, c) => n + c.dead, 0)}
-                    </b>
-                  </span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--muted-2)' }}>
-                  {last ? yd(last) + ' 최근 산란' : '산란 기록 없음'} · 후손 {k.animals.filter((x) => x.dam_id === b.female_id).length}마리
-                </div>
-              </button>
-            )
-          })}
-          {!k.breeders.length && (
-            <div className="span-all" style={{ padding: 24, textAlign: 'center', fontSize: 13, color: 'var(--muted)' }}>
-              등록된 산란 암컷이 없어요 · 오른쪽 위 + 암컷
+                    {st && (
+                      <span className="num">
+                        <b>{st.v}</b>
+                        <span>{st.sub}</span>
+                      </span>
+                    )}
+                    <ChevronRight size={18} className="chev" />
+                  </button>
+                )
+              })}
             </div>
-          )}
+          </section>
         </div>
       )}
       {sheet && <BreederSheet k={k} onClose={() => setSheet(false)} />}
@@ -447,63 +424,36 @@ export function ClutchFemalePage() {
   const stage = incubating ? 3 : gravid ? 1 : myMatings.some((x) => x.paired_on > lastLay) ? 0 : latest && k.hatched(latest).length ? 4 : -1
   const STEPS = ['메이팅', '그라비드', '산란', '인큐', '부화']
 
+  const layIn = gravid && b?.lay_expected_on ? gap(T, b.lay_expected_on) : null
+  const now =
+    stage === 3
+      ? '알을 인큐베이팅하고 있어요'
+      : layIn !== null
+        ? layIn > 0
+          ? `산란까지 ${layIn}일 남았어요`
+          : layIn === 0
+            ? '오늘이 산란 예정일이에요'
+            : `산란 예정일이 ${-layIn}일 지났어요`
+        : ['메이팅을 했어요', '그라비드를 확인했어요', '', '', '부화까지 마쳤어요'][stage] || '아직 시작하지 않았어요'
+
   return (
     <Screen title={`산란 · ${nm(f)}`} back="/clutch">
-      <div className="page" style={{ gap: 12 }}>
-        <div className="card" style={{ padding: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <span style={{ fontSize: 20, fontWeight: 600 }}>{nm(f)}</span>
-            <span className="code" style={{ fontSize: 12, color: 'var(--muted)' }}>
-              {f.code}
-            </span>
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{f.morph}</div>
-          <button
-            type="button"
-            data-test="pair-open"
-            onClick={() => setSheet({ type: 'pair' })}
-            style={{ display: 'block', width: '100%', textAlign: 'left', fontSize: 13, padding: '13px 0', margin: '-3px 0 -13px' }}
-          >
-            페어 {m ? `${nm(m)} ${m.code}` : '미지정'} · <span className="mono">COI {pi ? pi.txt : '—'}</span>{' '}
-            <span style={{ fontWeight: 600, color: 'var(--blue)' }}>{m ? '바꾸기' : '지정하기'}</span>
-          </button>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, textAlign: 'center', marginTop: 14, background: '#fff', borderRadius: 10, padding: '10px 4px' }}>
-            {(
-              [
-                [sum((c) => c.eggs), '총 알'],
-                [sum((c) => c.fertile), '유정'],
-                [sum((c) => k.hatched(c).length), '부화'],
-                [sum((c) => c.dead), '폐사'],
-              ] as const
-            ).map(([v, l]) => (
-              <div key={l}>
-                <div className="mono" style={{ fontWeight: 600, fontSize: 18 }}>
-                  {v}
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--muted)' }}>{l}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="card" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 4 }} aria-label="번식 단계">
-            {STEPS.map((t, i) => (
-              <div key={t} style={{ textAlign: 'center' }}>
-                <div style={{ height: 4, borderRadius: 2, background: i <= stage ? 'var(--blue)' : 'var(--surface2)' }} />
-                <div style={{ fontSize: 11, marginTop: 4, fontWeight: i === stage ? 600 : 500, color: i === stage ? 'var(--ink)' : 'var(--muted)' }}>{t}</div>
-              </div>
-            ))}
-          </div>
-          {gravid && b?.lay_expected_on && (
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--warn)' }}>
-              산란 예정 {yd(b.lay_expected_on)} (D{(() => {
-                const d = gap(T, b.lay_expected_on!)
-                return d >= 0 ? '-' + d : '+' + -d
-              })()}) · 산란통을 준비해 주세요
+      <div className="page">
+        <div className="card card-pad">
+          <div className={`h-title${layIn !== null && layIn <= 0 ? ' warn' : ''}`}>{now}</div>
+          {layIn !== null && (
+            <div className="meta">
+              {yd(b!.lay_expected_on)} 예정 · 산란통을 준비해 주세요
             </div>
           )}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <ol className="stages" aria-label="번식 단계">
+            {STEPS.map((t, i) => (
+              <li key={t} className={`${i <= stage ? 'past' : ''}${i === stage ? ' now' : ''}`} aria-current={i === stage ? 'step' : undefined}>
+                {t}
+              </li>
+            ))}
+          </ol>
+          <div className="btn-row">
             <button type="button" data-test="mating-open" className="btn btn-outline btn-sm" onClick={() => setSheet({ type: 'mating' })}>
               메이팅 기록
             </button>
@@ -512,153 +462,172 @@ export function ClutchFemalePage() {
             </button>
           </div>
         </div>
-
-        <button type="button" className="btn btn-primary" style={{ height: 48 }} onClick={() => setSheet({ type: 'clutch' })}>
-          + {(cs[0]?.seq ?? 0) + 1}차 산란 등록
+        <button type="button" className="btn btn-primary" onClick={() => setSheet({ type: 'clutch' })}>
+          {(cs[0]?.seq ?? 0) + 1}차 산란 등록
         </button>
+        <div className="rows">
+          <button type="button" className="row" onClick={() => nav(`/animals/${f.id}`)}>
+            <AnimalThumb path={f.photo_path} mark={sexMark(f.sex)} size={44} />
+            <span className="grow">
+              <span className="row-t">{nm(f)}</span>
+              <span className="meta">
+                {f.morph || '모프 미정'} · <span className="code">{f.code}</span>
+              </span>
+            </span>
+            <ChevronRight size={18} className="chev" />
+          </button>
+          <button type="button" data-test="pair-open" className="row" onClick={() => setSheet({ type: 'pair' })}>
+            {m ? (
+              <AnimalThumb path={m.photo_path} mark={sexMark(m.sex)} size={44} />
+            ) : (
+              <span className="ph-stripes" style={{ width: 44, height: 44, borderRadius: 10 }}>
+                ♂
+              </span>
+            )}
+            <span className="grow">
+              <span className="row-t">{m ? nm(m) : '페어 미지정'}</span>
+              <span className="meta">{pi ? `페어 수컷 · COI ${pi.txt}` : '함께 번식할 수컷을 정해 주세요'}</span>
+            </span>
+            <span className="lnk blue">{m ? '바꾸기' : '지정하기'}</span>
+          </button>
+        </div>
 
-        {cs.map((c) => {
-          const inc = k.incub(c)
-          const kids = k.hatched(c)
-          return (
-            <div key={c.id} className="card" style={{ borderRadius: 10, padding: '13px 14px', display: 'flex', flexDirection: 'column', gap: 7 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                <span className="ellipsis" style={{ minWidth: 0 }}>
-                  <span className="mono" style={{ fontWeight: 600, fontSize: 17 }}>
-                    {c.seq}차
-                  </span>
-                  <span className="mono" style={{ fontSize: 13, color: 'var(--muted)' }}>
-                    {' '}
-                    {yd(c.laid_on)}
-                  </span>
-                  <span style={{ fontSize: 12, color: 'var(--muted)' }}> × {c.sire_id ? nm(k.A(c.sire_id)) : '미상'}</span>
-                </span>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    padding: '2px 7px',
-                    borderRadius: 4,
-                    background: inc ? 'var(--blue-soft)' : c.dead ? 'var(--warn-soft)' : 'var(--surface2)',
-                    color: inc ? 'var(--blue)' : c.dead ? 'var(--warn)' : 'var(--sub)',
-                  }}
-                >
-                  {inc ? `인큐 중 ${inc}` : '완료'}
-                </span>
-              </div>
-              <div style={{ fontSize: 13, color: 'var(--sub)' }}>
-                알 {c.eggs} · 유정 {c.fertile} · 무정 {c.eggs - c.fertile} · 폐사 {c.dead}
-                {inc > 0 && <span style={{ color: 'var(--blue)', fontWeight: 600 }}> · 인큐 {gap(c.laid_on, T)}일째</span>}
-              </div>
-              {c.dead > 0 && (
-                <div style={{ fontSize: 12, color: 'var(--warn)' }}>
-                  폐사 {c.dead}개{c.dead_note ? ' · ' + c.dead_note : ''}
+        {cs.length > 0 && (
+          <section className="sec">
+            <h2 className="h-title">산란 기록</h2>
+            <div className="card specs four" style={{ margin: '0 0 12px' }}>
+              {(
+                [
+                  ['알', sum((c) => c.eggs)],
+                  ['유정', sum((c) => c.fertile)],
+                  ['부화', sum((c) => k.hatched(c).length)],
+                  ['폐사', sum((c) => c.dead)],
+                ] as const
+              ).map(([l, v]) => (
+                <div key={l} className="spec">
+                  <span>{l}</span>
+                  <b>{v}</b>
                 </div>
-              )}
-              {kids.length > 0 && (
-                <div style={{ display: 'flex', columnGap: 6, flexWrap: 'wrap', margin: '-12px 0' }}>
-                  {kids.map((x) => (
-                    <button
-                      type="button"
-                      key={x.id}
-                      className="mono"
-                      onClick={() => nav(`/animals/${x.id}`)}
-                      style={{ padding: '12px 0' }}
-                    >
-                      <span style={{ display: 'block', fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--sub)', background: '#fff', padding: '3px 8px', borderRadius: 4 }}>{x.code}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {inc > 0 && c.expected_from && (
-                <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--sub)' }}>
-                  부화 예정 {yd(c.expected_from)}~{yd(c.expected_to ?? c.expected_from)}
-                  {hatchNote(c.expected_from, c.expected_to, T)}
-                  {c.incubation_temp != null && <span style={{ color: 'var(--muted)' }}> · {Number(c.incubation_temp).toFixed(1)}°C</span>}
-                </div>
-              )}
-              {(() => {
-                const last = myEggs.filter((e) => e.clutch_id === c.id).slice(-3)
-                return last.length ? (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {last.map((e) => (
-                      <span key={e.id} className={`tag${e.status === 'normal' || e.status === 'pipping' ? '' : ' warn'}`}>
-                        {yd(e.checked_on).slice(3)} {EGG_STATUS_LABEL[e.status]} {e.count}
-                      </span>
-                    ))}
-                  </div>
-                ) : null
-              })()}
-              {inc > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  <button type="button" className="btn btn-outline btn-xs" onClick={() => setSheet({ type: 'egg', clutch: c })}>
-                    알 상태 기록
-                  </button>
-                  <button type="button" className="btn btn-outline btn-xs" onClick={() => setSheet({ type: 'hatch', clutch: c })}>
-                    부화 · 폐사 기록
-                  </button>
-                </div>
-              )}
+              ))}
             </div>
-          )
-        })}
+            <div className="rows">
+              {cs.map((c) => {
+                const inc = k.incub(c)
+                const kids = k.hatched(c)
+                const eggs = myEggs.filter((e) => e.clutch_id === c.id).slice(-3)
+                return (
+                  <div key={c.id} className="clu">
+                    <div className="clu-h">
+                      <span className="grow">
+                        <b className="row-t">{c.seq}차</b>{' '}
+                        <span className="meta">
+                          {yd(c.laid_on)} · × {c.sire_id ? nm(k.A(c.sire_id)) : '미상'}
+                        </span>
+                      </span>
+                      <span className={`tag${inc ? ' blue' : ''}`}>{inc ? `인큐 중 ${inc}` : '완료'}</span>
+                    </div>
+                    <div className="row-x">
+                      알 {c.eggs} · 유정 {c.fertile} · 무정 {c.eggs - c.fertile}
+                      {inc > 0 && ` · 인큐 ${gap(c.laid_on, T)}일째`}
+                      {c.dead > 0 && (
+                        <span className="warn">
+                          {' '}
+                          · 폐사 {c.dead}
+                          {c.dead_note && ` (${c.dead_note})`}
+                        </span>
+                      )}
+                    </div>
+                    {inc > 0 && c.expected_from && (
+                      <div className="row-x">
+                        부화 예정 {yd(c.expected_from)}~{yd(c.expected_to ?? c.expected_from)}
+                        <b>{hatchNote(c.expected_from, c.expected_to, T)}</b>
+                        {c.incubation_temp != null && ` · ${Number(c.incubation_temp).toFixed(1)}°C`}
+                      </div>
+                    )}
+                    {eggs.length > 0 && (
+                      <div className="chips wrap">
+                        {eggs.map((e) => (
+                          <span key={e.id} className={`tag${e.status === 'normal' || e.status === 'pipping' ? '' : ' warn'}`}>
+                            {yd(e.checked_on).slice(3)} {EGG_STATUS_LABEL[e.status]} {e.count}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {kids.length > 0 && (
+                      <div className="chips wrap">
+                        {kids.map((x) => (
+                          <button type="button" key={x.id} className="chip sm" onClick={() => nav(`/animals/${x.id}`)}>
+                            {x.name || <span className="code">{x.code}</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {inc > 0 && (
+                      <div className="btn-row">
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => setSheet({ type: 'egg', clutch: c })}>
+                          알 상태 기록
+                        </button>
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => setSheet({ type: 'hatch', clutch: c })}>
+                          부화·폐사 기록
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
 
         {timeline.length > 0 && (
-          <>
-            <div style={{ fontSize: 15, fontWeight: 600, paddingTop: 6 }}>번식 기록</div>
-            <div className="list-card" style={{ padding: '0 16px' }}>
+          <section className="sec">
+            <h2 className="h-title">번식 기록</h2>
+            <div className="rows log">
               {(allLog ? timeline : timeline.slice(0, LOG_MAX)).map((e, i) => (
-                <div key={i} className="list-row" style={{ padding: '10px 0', alignItems: 'flex-start' }}>
-                  <span className="mono" style={{ fontSize: 12, color: 'var(--muted)', width: 58, flex: 'none' }}>
-                    {yd(e.date)}
-                  </span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>{e.title}</span>
-                    {e.sub && <span style={{ display: 'block', fontSize: 12, color: 'var(--muted)' }}>{e.sub}</span>}
+                <div key={i} className={`row${e.sub ? ' top' : ''}`}>
+                  <span className="log-d full">{yd(e.date)}</span>
+                  <span className="grow">
+                    <span className="row-t">{e.title}</span>
+                    {e.sub && <span className="meta">{e.sub}</span>}
                   </span>
                   {e.photo && (
-                    <a href={publicUrl('animal-photos', e.photo)} target="_blank" rel="noreferrer" aria-label={`${e.title} 사진 크게 보기`} style={{ flex: 'none' }}>
-                      <img src={publicUrl('animal-photos', e.photo)} alt="" loading="lazy" style={{ display: 'block', width: 52, height: 52, borderRadius: 6, objectFit: 'cover', background: 'var(--surface2)' }} />
+                    <a href={publicUrl('animal-photos', e.photo)} target="_blank" rel="noreferrer" aria-label={`${e.title} 사진 크게 보기`}>
+                      <img src={publicUrl('animal-photos', e.photo)} alt="" loading="lazy" className="pic" style={{ display: 'block' }} />
                     </a>
                   )}
                 </div>
               ))}
+              {timeline.length > LOG_MAX && (
+                <button type="button" data-test="breed-log-all" className="row more" onClick={() => setAllLog(!allLog)}>
+                  {allLog ? '접기' : `${timeline.length}건 모두 보기`}
+                </button>
+              )}
             </div>
-            {timeline.length > LOG_MAX && (
-              <button type="button" data-test="breed-log-all" className="btn btn-outline btn-sm" onClick={() => setAllLog(!allLog)}>
-                {allLog ? '접기' : `번식 기록 모두 보기 · ${timeline.length}건`}
-              </button>
-            )}
-          </>
+          </section>
         )}
 
-        <div style={{ fontSize: 15, fontWeight: 600, paddingTop: 6 }}>
-          후손{' '}
-          <span className="mono" style={{ fontWeight: 500, fontSize: 12, color: 'var(--muted)' }}>
-            {desc.length}마리
-          </span>
-        </div>
-        <div className="list-card">
-          {desc.map((x) => (
-            <button
-              type="button"
-              key={x.id}
-              className="list-row"
-              onClick={() => nav(`/animals/${x.id}`)}
-              style={{ padding: '11px 0' }}
-            >
-              <span className="tag">{x.dam_id === id ? '자' : '손'}</span>
-              <span className="code" style={{ fontSize: 12, color: 'var(--muted)' }}>
-                {x.code}
-              </span>
-              <span style={{ fontSize: 14, flex: 1 }}>{nm(x)}</span>
-              <span className="mono" style={{ fontSize: 12, color: 'var(--muted-2)' }}>
-                {yd(x.hatch_date)}
-              </span>
-            </button>
-          ))}
-          {!desc.length && <div style={{ padding: '16px 0', fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>아직 후손이 없어요</div>}
-        </div>
+        {desc.length > 0 && (
+          <section className="sec">
+            <h2 className="h-title">
+              후손 <span className="sec-n off">{desc.length}</span>
+            </h2>
+            <div className="rows">
+              {desc.map((x) => (
+                <button type="button" key={x.id} className="row" onClick={() => nav(`/animals/${x.id}`)}>
+                  <AnimalThumb path={x.photo_path} mark={sexMark(x.sex)} size={44} />
+                  <span className="grow">
+                    <span className="row-t">{x.name || x.code}</span>
+                    <span className="meta">
+                      {x.dam_id === id ? '자녀' : '손주 이하'}
+                      {x.hatch_date && ` · ${yd(x.hatch_date)} 부화`}
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="chev" />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
       {sheet?.type === 'clutch' && <ClutchSheet k={k} damId={id} onClose={() => setSheet(null)} />}
       {sheet?.type === 'hatch' && <HatchSheet k={k} clutch={sheet.clutch} onClose={() => setSheet(null)} />}

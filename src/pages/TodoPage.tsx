@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { Check, ChevronRight, Ellipsis, Plus } from 'lucide-react'
+import { Check, ChevronRight, Pencil, Plus } from 'lucide-react'
 import { useMe } from '../app/auth'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
@@ -55,18 +55,17 @@ export function TodoSheet({ todo, onClose }: { todo: Todo | null; onClose: () =>
   const mins = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]
   if (!mins.includes(M)) mins.push(M)
   mins.sort((a, b) => a - b)
-  const tErr = !f.title.trim()
-  const dErr = f.mode === 'days' && !f.days.length
-  const oErr = f.mode === 'once' && (!f.date || f.date < T)
-  const err = tErr
-    ? '할 일 이름을 입력해 주세요'
-    : dErr
-      ? '반복할 요일을 하나 이상 선택해 주세요'
-      : oErr
-        ? f.date
+  const tErr = f.title.trim() ? '' : '할 일 이름을 입력해 주세요'
+  const rErr =
+    f.mode === 'days'
+      ? f.days.length
+        ? ''
+        : '반복할 요일을 하나 이상 선택해 주세요'
+      : !f.date
+        ? '날짜를 골라 주세요'
+        : f.date < T
           ? '지난 날짜예요. 오늘이나 그 뒤로 골라 주세요'
-          : '날짜를 골라 주세요'
-        : ''
+          : ''
   const rec = {
     title: f.title.trim(),
     time_of_day: f.time + ':00',
@@ -78,12 +77,12 @@ export function TodoSheet({ todo, onClose }: { todo: Todo | null; onClose: () =>
   }
   // 이미 저장된 시각 그대로면 알림이 벌써 간 것이라 알리지 않는다
   const sameAlarm = todo?.once_date === f.date && hhmm(todo.time_of_day) === f.time && todo.alarm_minutes === f.alarm
-  const missed = !oErr && !sameAlarm && alarmMissed({ ...rec, id: '' })
+  const missed = !(f.mode === 'once' && rErr) && !sameAlarm && alarmMissed({ ...rec, id: '' })
   const lock = useRef(false)
 
   const save = async () => {
     if (lock.current) return
-    if (err) return set({ tried: true })
+    if (tErr || rErr) return set({ tried: true })
     lock.current = true
     set({ busy: true })
     const { error } = f.editId
@@ -126,38 +125,34 @@ export function TodoSheet({ todo, onClose }: { todo: Todo | null; onClose: () =>
 
   return (
     <Sheet title={f.editId ? '할 일 수정' : '할 일 추가'} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <input
-          className={`input${f.tried && tErr ? ' bad' : ''}`}
-          value={f.title}
-          maxLength={60}
-          onChange={(e) => set({ title: e.target.value })}
-          placeholder="할 일 (예: 배합사료 급여 · 랙 B)"
-          aria-label="할 일 이름"
-          aria-invalid={(f.tried && tErr) || undefined}
-        />
+      <div className="stack">
+        <Field label="할 일" error={f.tried && tErr}>
+          <input
+            className={`input${f.tried && tErr ? ' bad' : ''}`}
+            value={f.title}
+            maxLength={60}
+            onChange={(e) => set({ title: e.target.value })}
+            placeholder="예: 배합사료 급여 · 랙 B"
+          />
+        </Field>
         <Field label="시간">
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <div style={{ flex: 'none', width: 132 }}>
-              <Seg
-                testId="todo-ampm"
-                label="오전 오후"
-                height={38}
-                items={[
-                  [0, '오전'],
-                  [1, '오후'],
-                ]}
-                value={pm ? 1 : 0}
-                onChange={(v) => {
-                  if ((v === 1) !== pm) setT(v === 1 ? (H % 12) + 12 : H % 12, M)
-                }}
-              />
-            </div>
+          <div className="time">
+            <Seg
+              testId="todo-ampm"
+              label="오전 오후"
+              items={[
+                [0, '오전'],
+                [1, '오후'],
+              ]}
+              value={pm ? 1 : 0}
+              onChange={(v) => {
+                if ((v === 1) !== pm) setT(v === 1 ? (H % 12) + 12 : H % 12, M)
+              }}
+            />
             <select
               className="input"
               data-test="todo-hour"
               aria-label="시"
-              style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500 }}
               value={String(H % 12 || 12)}
               onChange={(e) => {
                 const n = +e.target.value % 12
@@ -170,14 +165,7 @@ export function TodoSheet({ todo, onClose }: { todo: Todo | null; onClose: () =>
                 </option>
               ))}
             </select>
-            <select
-              className="input"
-              data-test="todo-min"
-              aria-label="분"
-              style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500 }}
-              value={String(M)}
-              onChange={(e) => setT(H, +e.target.value)}
-            >
+            <select className="input" data-test="todo-min" aria-label="분" value={String(M)} onChange={(e) => setT(H, +e.target.value)}>
               {mins.map((n) => (
                 <option key={n} value={n}>
                   {p2(n)}분
@@ -186,7 +174,7 @@ export function TodoSheet({ todo, onClose }: { todo: Todo | null; onClose: () =>
             </select>
           </div>
         </Field>
-        <Field label="반복">
+        <Field label="반복" error={f.tried && rErr}>
           <Seg
             items={[
               ['days', '요일 반복'],
@@ -195,38 +183,38 @@ export function TodoSheet({ todo, onClose }: { todo: Todo | null; onClose: () =>
             value={f.mode}
             onChange={(mode) => set({ mode })}
           />
+          {f.mode === 'days' ? (
+            <div className="days">
+              {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+                const on = f.days.includes(d)
+                return (
+                  <button
+                    type="button"
+                    key={d}
+                    className={`chip${on ? ' on' : ''}`}
+                    aria-label={`${'일월화수목금토'[d]}요일`}
+                    aria-pressed={on}
+                    onClick={() => set({ days: on ? f.days.filter((x) => x !== d) : [...f.days, d] })}
+                  >
+                    {'일월화수목금토'[d]}
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <input
+              type="date"
+              className={`input${f.tried && rErr ? ' bad' : ''}`}
+              style={{ marginTop: 8 }}
+              data-test="todo-date"
+              aria-label="날짜"
+              aria-invalid={(f.tried && !!rErr) || undefined}
+              min={T}
+              value={f.date}
+              onChange={(e) => set({ date: e.target.value })}
+            />
+          )}
         </Field>
-        {f.mode === 'days' ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 6 }}>
-            {[1, 2, 3, 4, 5, 6, 0].map((d) => {
-              const on = f.days.includes(d)
-              return (
-                <button
-                  type="button"
-                  key={d}
-                  className={`chip${on ? ' on' : ''}`}
-                  aria-label={`${'일월화수목금토'[d]}요일`}
-                  aria-pressed={on}
-                  style={{ height: 44, borderRadius: 10, padding: 0, fontSize: 14 }}
-                  onClick={() => set({ days: on ? f.days.filter((x) => x !== d) : [...f.days, d] })}
-                >
-                  {'일월화수목금토'[d]}
-                </button>
-              )
-            })}
-          </div>
-        ) : (
-          <input
-            type="date"
-            className={`input mono${f.tried && oErr ? ' bad' : ''}`}
-            data-test="todo-date"
-            aria-label="날짜"
-            aria-invalid={(f.tried && oErr) || undefined}
-            min={T}
-            value={f.date}
-            onChange={(e) => set({ date: e.target.value })}
-          />
-        )}
         <Field label="사전 알림" error={missed && '알림 시각이 이미 지나서 알림이 오지 않아요. 시간이나 사전 알림을 바꿔 주세요'}>
           <Seg
             items={[
@@ -238,34 +226,20 @@ export function TodoSheet({ todo, onClose }: { todo: Todo | null; onClose: () =>
             value={f.alarm}
             onChange={(alarm) => set({ alarm })}
           />
+          <button type="button" className="lnk blue" onClick={preview}>
+            알림 미리보기
+          </button>
         </Field>
         <Field label="분류">
           <Chips wrap items={TODO_TAGS.map((t) => [t, t] as const)} value={f.tag} onChange={(tag) => set({ tag })} />
         </Field>
-        {f.tried && err && (
-          <div className="err" role="alert">
-            {err}
-          </div>
-        )}
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="acts">
           {f.editId && (
-            <button
-              type="button"
-              data-test="todo-delete"
-              className={`btn btn-danger${cfmDel ? ' on' : ''}`}
-              style={{ flex: 'none', minWidth: 80, padding: '0 14px', fontSize: 14 }}
-              onClick={del}
-              disabled={f.busy}
-            >
+            <button type="button" data-test="todo-delete" className={`btn btn-danger${cfmDel ? ' on' : ''}`} onClick={del} disabled={f.busy}>
               {cfmDel ? '한 번 더 누르면 삭제' : '삭제'}
             </button>
           )}
-          {!cfmDel && (
-            <button type="button" className="btn btn-outline" style={{ width: 96, flex: 'none', fontSize: 13 }} onClick={preview}>
-              알림 미리보기
-            </button>
-          )}
-          <button type="button" data-test="todo-save" className="btn btn-primary" style={{ flex: 1 }} onClick={save} disabled={f.busy}>
+          <button type="button" data-test="todo-save" className="btn btn-primary" onClick={save} disabled={f.busy}>
             {f.busy ? '저장 중…' : '저장'}
           </button>
         </div>
@@ -304,7 +278,7 @@ export default function TodoPage() {
   const failed = [tq, cq].filter((q) => q.error && !q.data)
   const listRow = (t: Todo) => (
     <button type="button" key={t.id} className="row" onClick={() => setSheet({ todo: t })}>
-      <span className="meta" style={{ width: 44, flex: 'none' }}>
+      <span className="log-d" style={{ width: 42 }}>
         {hhmm(t.time_of_day)}
       </span>
       <span className="grow">
@@ -324,83 +298,73 @@ export default function TodoPage() {
       ) : tq.isPending || cq.isPending ? (
         <Spinner center />
       ) : (
-        <div className="page" style={{ gap: 0 }}>
-          <div className="meta" style={{ marginTop: 8 }}>
-            {dayLabel(T)}
+        <div className="page">
+          <div>
+            <div className="meta">{dayLabel(T)}</div>
+            <p className="h-display" style={{ marginTop: 4 }}>
+              {homeHeadline(items.length, done)}
+            </p>
+            {items.length > 0 && (
+              <div className="prog" style={{ marginTop: 16 }}>
+                <div style={{ width: `${pct}%` }} />
+              </div>
+            )}
           </div>
-          <h1 className="h-display" style={{ marginTop: 4 }}>
-            {homeHeadline(items.length, done)}
-          </h1>
           {!profile.todo_alarm && (
-            <button type="button" className="notice" style={{ marginTop: 12 }} onClick={() => nav('/more')}>
+            <button type="button" className="notice" onClick={() => nav('/more')}>
               <span className="grow">할 일 알림이 꺼져 있어요 · 전체 › 설정에서 켤 수 있어요</span>
-              <ChevronRight size={16} className="chev" />
+              <ChevronRight size={18} className="chev" />
             </button>
           )}
           {items.length > 0 && (
-            <>
-              <div className="prog" style={{ margin: '16px 0 4px' }}>
-                <div style={{ width: `${pct}%` }} />
-              </div>
-              <div className="rows">
-                {items.map((r) => (
-                  <div
-                    key={r.t.id}
-                    role="checkbox"
-                    aria-checked={r.on}
-                    tabIndex={0}
-                    className={`row${r.on ? ' done' : ''}`}
-                    onClick={() => toggle.mutate({ todoId: r.t.id, day: T, on: !r.on })}
-                    onKeyDown={(e) => {
-                      // 줄 안의 '수정' 버튼에서 누른 키는 그 버튼의 것이다
-                      if (e.target === e.currentTarget && (e.key === ' ' || e.key === 'Enter')) {
-                        e.preventDefault()
-                        toggle.mutate({ todoId: r.t.id, day: T, on: !r.on })
-                      }
-                    }}
-                  >
-                    <span className={`check${r.on ? ' on' : ''}`}>{r.on && <Check size={16} />}</span>
+            <div className="rows">
+              {items.map((r) => (
+                <div key={r.t.id} className={`row care${r.on ? ' done' : ''}`} onClick={() => toggle.mutate({ todoId: r.t.id, day: T, on: !r.on })}>
+                  {/* 누르면 바깥 줄의 onClick이 받는다 (줄 어디를 눌러도 표시된다) */}
+                  <button type="button" role="checkbox" aria-checked={r.on} className="care-main">
+                    <span aria-hidden className={`check${r.on ? ' on' : ''}`}>
+                      {r.on && <Check size={16} />}
+                    </span>
                     <span className="grow">
                       <span className="row-t">{r.t.title}</span>
                       <span className="meta">
-                        {r.time} · {r.t.tag} · {r.rule} · {r.alarm}
+                        {r.time} · {r.t.tag} · {r.alarm}
                       </span>
                     </span>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      aria-label="수정"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSheet({ todo: r.t })
-                      }}
-                    >
-                      <Ellipsis size={20} className="chev" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </>
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    style={{ marginRight: -12 }}
+                    aria-label={`${r.t.title} 수정`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setSheet({ todo: r.t })
+                    }}
+                  >
+                    <Pencil size={18} className="muted" />
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
 
-          <div className="sec-h" style={{ marginTop: 28 }}>
-            <h2 className="h-title">등록된 할 일</h2>
-            <span className="micro">{active.length}개</span>
-          </div>
-          <div className="rows" data-test="todo-active">
-            {active.map(listRow)}
-          </div>
-          {!active.length && <div className="empty">오른쪽 위 추가로 급여·분무·청소 같은 반복 작업을 등록하세요</div>}
+          <section className="sec">
+            <h2 className="h-title">등록된 할 일 {active.length > 0 && <span className="sec-n off">{active.length}</span>}</h2>
+            <div className="rows" data-test="todo-active">
+              {active.map(listRow)}
+              {!active.length && <div className="row-none">오른쪽 위 추가를 눌러 급여·분무·청소 같은 반복 작업을 등록하세요</div>}
+            </div>
+          </section>
           {past.length > 0 && (
-            <>
-              <div className="sec-h" style={{ marginTop: 28 }}>
-                <h2 className="h-title">지난 할 일</h2>
-                <span className="micro">{past.length}개</span>
-              </div>
+            <section className="sec">
+              <h2 className="h-title">
+                지난 할 일 <span className="sec-n off">{past.length}</span>
+              </h2>
               <div className="rows" data-test="todo-past">
                 {past.map(listRow)}
               </div>
-            </>
+            </section>
           )}
         </div>
       )}

@@ -12,59 +12,45 @@ const moreOf = (d: Omit<HealthAttach, 'photos'>) => {
 
 export function HealthCardView({ data, photoUrls = [] }: { data: Omit<HealthAttach, 'photos'>; photoUrls?: string[] }) {
   return (
-    <div className="card" data-test="consult-card" style={{ borderRadius: 10, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-        <span style={{ fontWeight: 600 }}>상담 카드</span>
-        <span className="mono" style={{ color: 'var(--muted)' }}>
-          {data.label}
-        </span>
+    <div className="card card-pad stack" data-test="consult-card">
+      <div className="sec-h">
+        <b>상담 카드</b>
+        <span className="meta">{data.label}</span>
       </div>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <div style={{ flex: 'none' }}>
-          <div style={{ fontSize: 11, color: 'var(--muted)' }}>체중 (최근 {data.weights.length}회)</div>
-          <div className="mono" style={{ fontWeight: 600, fontSize: 18 }}>
-            {data.lastW}
-          </div>
-        </div>
-        {data.weights.length > 1 && <Sparkline pts={data.weights} />}
-      </div>
-      <div style={{ fontSize: 13 }}>
-        <span style={{ color: 'var(--muted)' }}>급여 </span>
-        {data.lastFed ? (
-          <>
-            {yd(data.lastFed)} {data.lastFedResult}
-            {data.refuseStreak > 0 && <b style={{ color: 'var(--warn)' }}> · 연속 거부 {data.refuseStreak}회</b>}
-          </>
-        ) : (
-          '기록 없음'
-        )}
-      </div>
-      <div style={{ fontSize: 13 }}>
-        <div style={{ color: 'var(--muted)', marginBottom: 2 }}>{SYMPTOM_TITLE}</div>
-        {data.symptoms.length ? (
-          data.symptoms.slice(0, MAX_SYMPTOMS).map((s, i) => (
+      <dl className="kv">
+        <dt>체중</dt>
+        <dd className="consult-w">
+          <b>{data.lastW}</b>
+          {data.weights.length > 1 && <Sparkline pts={data.weights} height={36} />}
+          {data.weights.length > 0 && <span className="micro">최근 {data.weights.length}회</span>}
+        </dd>
+        <dt>급여</dt>
+        <dd>
+          {data.lastFed ? `${yd(data.lastFed)} ${data.lastFedResult}` : '기록 없음'}
+          {data.lastFed && data.refuseStreak > 0 && <b className="warn"> · 연속 거부 {data.refuseStreak}회</b>}
+        </dd>
+        <dt>증상</dt>
+        <dd>
+          {data.symptoms.slice(0, MAX_SYMPTOMS).map((s, i) => (
             <div key={i}>
-              <span className="mono">{yd(s.d)}</span> {s.area} · {LEVEL_LABEL[s.level as 1 | 2 | 3]}
-              {s.note && <span style={{ color: 'var(--sub)' }}> — {s.note}</span>}
+              {yd(s.d)} {s.area} · {LEVEL_LABEL[s.level as 1 | 2 | 3]}
+              {s.note && <span className="row-x"> {s.note}</span>}
             </div>
-          ))
-        ) : (
-          <div>기록 없음</div>
-        )}
-        {moreOf(data) && <div style={{ color: 'var(--muted)' }}>{moreOf(data)}</div>}
-      </div>
-      <div style={{ fontSize: 13 }}>
-        <span style={{ color: 'var(--muted)' }}>최근 진료 </span>
-        {data.vet ? `${yd(data.vet.d)} ${data.vet.clinic || '병원'}${data.vet.diagnosis ? ' · ' + data.vet.diagnosis : ''}` : '없음'}
-      </div>
+          ))}
+          {!data.symptoms.length && '기록 없음'}
+          {moreOf(data) && <div className="meta">{moreOf(data)}</div>}
+        </dd>
+        <dt>진료</dt>
+        <dd>{data.vet ? `${yd(data.vet.d)} ${data.vet.clinic || '병원'}${data.vet.diagnosis ? ' · ' + data.vet.diagnosis : ''}` : '기록 없음'}</dd>
+      </dl>
       {photoUrls.length > 0 && (
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div className="pics">
           {photoUrls.map((u) => (
-            <img key={u} src={u} alt="" style={{ width: 72, height: 72, borderRadius: 10, objectFit: 'cover' }} />
+            <img key={u} src={u} alt="" className="pic l" />
           ))}
         </div>
       )}
-      <div className="hint">{HEALTH_NOTICE}</div>
+      <div className="hint">증상은 최근 30일과 진행 중인 것이에요. {HEALTH_NOTICE}</div>
     </div>
   )
 }

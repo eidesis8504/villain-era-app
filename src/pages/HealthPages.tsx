@@ -1,6 +1,7 @@
 // 건강 기록 목록(증상·진료)과 상담 카드 화면
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
+import { Check, ChevronRight, FileText } from 'lucide-react'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
 import { useToday } from '../app/useToday'
@@ -8,6 +9,7 @@ import { useHealthLogs, useHealthPhotoUrls, useVetVisits } from '../data/health'
 import { useKeeper } from '../data/keeper'
 import { addD, gap, yd } from '../lib/date'
 import { nm } from '../lib/format'
+import { dDay } from '../lib/home'
 import { buildConsult, HEALTH_NOTICE, LEVEL_LABEL, type HealthLog, type VetVisit } from '../lib/health'
 import { downloadBlob } from '../lib/qr'
 import { ErrorBox, Spinner } from '../ui/kit'
@@ -54,96 +56,86 @@ export function HealthPage() {
   const done = logs.filter((x) => x.resolved_on)
 
   const logRow = (x: HealthLog) => (
-    <button
-      type="button"
-      key={x.id}
-      data-test="symptom-row"
-      className="list-row"
-      style={{ padding: '12px 0', alignItems: 'flex-start' }}
-      onClick={() => setSheet({ type: 'symptom', edit: x })}
-    >
-      <span className="mono" style={{ fontSize: 12, color: 'var(--muted)', width: 58, flex: 'none', paddingTop: 2 }}>
-        {yd(x.logged_on)}
-      </span>
-      <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span style={{ fontSize: 14, fontWeight: 600 }}>
-          {x.area} · <span style={{ color: x.level === 3 ? 'var(--warn)' : 'var(--sub)' }}>{LEVEL_LABEL[x.level]}</span>
-          {x.resolved_on && <span style={{ fontSize: 12, color: 'var(--muted)' }}> · {yd(x.resolved_on)} 해결</span>}
+    <button type="button" key={x.id} data-test="symptom-row" className="row top" onClick={() => setSheet({ type: 'symptom', edit: x })}>
+      <span className="log-d full">{yd(x.logged_on)}</span>
+      <span className="grow">
+        <span className="row-t">
+          {x.area} · <span className={x.level === 3 ? 'warn' : 'muted'}>{LEVEL_LABEL[x.level]}</span>
         </span>
-        {x.note && <span style={{ fontSize: 13, color: 'var(--sub)', overflowWrap: 'anywhere' }}>{x.note}</span>}
+        {x.note && <span className="row-x">{x.note}</span>}
+        {x.resolved_on && <span className="meta">{yd(x.resolved_on)} 해결</span>}
         {x.photos.length > 0 && (
-          <span style={{ display: 'flex', gap: 6 }}>
+          <span className="pics">
             {x.photos.map((p) => (
-              <img key={p} src={urls[p]} alt="" style={{ width: 52, height: 52, borderRadius: 6, objectFit: 'cover', background: 'var(--seg)' }} />
+              <img key={p} src={urls[p]} alt="" className="pic" />
             ))}
           </span>
         )}
       </span>
+      <ChevronRight size={18} className="chev" />
     </button>
   )
 
   return (
     <Screen title={`건강 · ${nm(a)}`} back={`/animals/${a.id}`}>
       <div className="page">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setSheet({ type: 'symptom', edit: null })}>
-            + 증상
+        <div className="btn-row">
+          <button type="button" className="btn btn-primary" onClick={() => setSheet({ type: 'symptom', edit: null })}>
+            증상 기록
           </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => setSheet({ type: 'vet', edit: null })}>
-            + 진료
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={() => nav(`/animals/${a.id}/consult`)}>
-            상담 카드
+          <button type="button" className="btn btn-plain" onClick={() => setSheet({ type: 'vet', edit: null })}>
+            진료 기록
           </button>
         </div>
-        <div className="hint">{HEALTH_NOTICE}</div>
+        <button type="button" className="notice" onClick={() => nav(`/animals/${a.id}/consult`)}>
+          <FileText size={20} />
+          <span className="grow">
+            <b>상담 카드</b> 최근 기록을 한 장으로 모아요
+          </span>
+          <ChevronRight size={18} className="chev" />
+        </button>
 
-        <div className="section-title">진행 중인 증상 {open.length > 0 && <span className="mono" style={{ fontSize: 12, color: 'var(--warn)' }}>{open.length}</span>}</div>
-        <div className="list-card" style={{ padding: '0 16px' }}>
-          {open.map(logRow)}
-          {!open.length && <div style={{ padding: '14px 0', fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>진행 중인 증상이 없어요</div>}
-        </div>
+        <section className="sec">
+          <h2 className="h-title">진행 중인 증상 {open.length > 0 && <span className="sec-n">{open.length}</span>}</h2>
+          <div className="rows">
+            {open.map(logRow)}
+            {!open.length && <div className="row-none">진행 중인 증상이 없어요</div>}
+          </div>
+        </section>
 
-        <div className="section-title">진료 기록</div>
-        <div className="list-card" style={{ padding: '0 16px' }}>
-          {visits.map((v) => (
-            <button
-              type="button"
-              key={v.id}
-              data-test="vet-row"
-              className="list-row"
-              style={{ padding: '12px 0', alignItems: 'flex-start' }}
-              onClick={() => setSheet({ type: 'vet', edit: v })}
-            >
-              <span className="mono" style={{ fontSize: 12, color: 'var(--muted)', width: 58, flex: 'none', paddingTop: 2 }}>
-                {yd(v.visited_on)}
-              </span>
-              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span style={{ fontSize: 14, fontWeight: 600 }}>{v.clinic || '병원'}{v.diagnosis ? ` · ${v.diagnosis}` : ''}</span>
-                {v.treatment && <span style={{ fontSize: 13, color: 'var(--sub)' }}>{v.treatment}</span>}
-                <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                  {v.cost != null ? `${v.cost.toLocaleString()}원` : ''}
-                  {v.next_visit && (
-                    <b style={{ color: v.next_visit >= T ? 'var(--ink)' : 'var(--muted)' }}>
-                      {v.cost != null ? ' · ' : ''}재진 {yd(v.next_visit)}
-                      {v.next_visit >= T ? ` (D-${gap(T, v.next_visit)})` : ''}
-                    </b>
+        <section className="sec">
+          <h2 className="h-title">진료 기록</h2>
+          <div className="rows">
+            {visits.map((v) => (
+              <button type="button" key={v.id} data-test="vet-row" className="row top" onClick={() => setSheet({ type: 'vet', edit: v })}>
+                <span className="log-d full">{yd(v.visited_on)}</span>
+                <span className="grow">
+                  <span className="row-t">{[v.clinic || '병원', v.diagnosis].filter(Boolean).join(' · ')}</span>
+                  {v.treatment && <span className="row-x">{v.treatment}</span>}
+                  {(v.cost != null || v.next_visit) && (
+                    <span className="meta">
+                      {v.cost != null && `${v.cost.toLocaleString()}원`}
+                      {v.cost != null && v.next_visit && ' · '}
+                      {v.next_visit && (v.next_visit >= T ? <b>재진 {yd(v.next_visit)} ({dDay(gap(T, v.next_visit))})</b> : `재진 ${yd(v.next_visit)}`)}
+                    </span>
                   )}
                 </span>
-              </span>
-            </button>
-          ))}
-          {!visits.length && <div style={{ padding: '14px 0', fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>진료 기록이 없어요</div>}
-        </div>
+                <ChevronRight size={18} className="chev" />
+              </button>
+            ))}
+            {!visits.length && <div className="row-none">진료 기록이 없어요</div>}
+          </div>
+        </section>
 
         {done.length > 0 && (
-          <>
-            <div className="section-title">해결된 증상</div>
-            <div className="list-card" style={{ padding: '0 16px' }}>
-              {done.map(logRow)}
-            </div>
-          </>
+          <section className="sec">
+            <h2 className="h-title">
+              해결된 증상 <span className="sec-n off">{done.length}</span>
+            </h2>
+            <div className="rows">{done.map(logRow)}</div>
+          </section>
         )}
+        <div className="hint">{HEALTH_NOTICE}</div>
       </div>
       {sheet?.type === 'symptom' && <SymptomSheet animal={a} edit={sheet.edit} onClose={() => setSheet(null)} />}
       {sheet?.type === 'vet' && <VetSheet animal={a} edit={sheet.edit} onClose={() => setSheet(null)} />}
@@ -188,14 +180,14 @@ export function ConsultPage() {
   return (
     <Screen title={`상담 카드 · ${nm(a)}`} back={`/animals/${a.id}/health`}>
       <div className="page">
-        <div className="hint" style={{ fontSize: 13 }}>
-          최근 체중·급여·증상·진료를 한 장으로 모았어요. 병원에 보여 주거나 커뮤니티 Q&A에 첨부해 조언을 구해 보세요.
-        </div>
+        <div className="hint">최근 체중·급여·증상·진료를 한 장으로 모았어요. 병원에 보여 주거나 커뮤니티 Q&A에 첨부해 조언을 구해 보세요.</div>
         <HealthCardView data={data} photoUrls={pick.map((p) => urls[p]).filter(Boolean)} />
         {recentPhotos.length > 0 && (
-          <div>
-            <div className="label">Q&A에 함께 올릴 증상 사진 (선택한 사진만 공개돼요)</div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div role="group" aria-labelledby="consult-pics">
+            <div className="label" id="consult-pics">
+              Q&A에 함께 올릴 증상 사진 (고른 사진만 공개돼요)
+            </div>
+            <div className="pics">
               {recentPhotos.map((p, i) => {
                 const on = pick.includes(p)
                 return (
@@ -204,19 +196,19 @@ export function ConsultPage() {
                     key={p}
                     aria-label={`증상 사진 ${i + 1}`}
                     aria-pressed={on}
+                    className={`pic l pick${on ? ' on' : ''}`}
                     onClick={() => setPick((s) => (on ? s.filter((x) => x !== p) : s.length < 3 ? [...s, p] : s))}
-                    style={{ position: 'relative', width: 72, height: 72, borderRadius: 10, overflow: 'hidden', border: `3px solid ${on ? 'var(--blue)' : 'transparent'}` }}
                   >
                     <img src={urls[p]} alt="" className="cover" />
-                    {on && <span style={{ position: 'absolute', top: 2, right: 4, color: '#fff', fontWeight: 600, textShadow: '0 0 3px #000' }}>✓</span>}
+                    <span className={`check${on ? ' on' : ''}`}>{on && <Check size={16} />}</span>
                   </button>
                 )
               })}
             </div>
           </div>
         )}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <button type="button" className="btn btn-outline" onClick={save} disabled={busy}>
+        <div className="btn-row">
+          <button type="button" className="btn btn-plain" onClick={save} disabled={busy}>
             {busy ? '만드는 중…' : '이미지로 저장'}
           </button>
           <button

@@ -5,8 +5,8 @@ import { ChevronRight } from 'lucide-react'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
 import { useKeeper, type Keeper } from '../data/keeper'
-import { nm } from '../lib/format'
 import { parseScan } from '../lib/qr'
+import { Chips, Field } from '../ui/kit'
 
 type Cam = { st: 'off' | 'wait' | 'on' | 'err'; msg: string }
 
@@ -95,7 +95,7 @@ export default function ScanPage() {
       v.srcObject = s
       v.muted = true
       await v.play().catch(() => undefined)
-      setCam({ st: 'on', msg: 'QR 라벨을 프레임 안에 맞춰주세요' })
+      setCam({ st: 'on', msg: 'QR 라벨을 네모 안에 맞춰 주세요' })
       // 프레임마다 QR을 찾는다 (인식 실패 코드면 1.5초 쉬고 다시)
       const tick = () => {
         if (!stream.current) return
@@ -145,39 +145,16 @@ export default function ScanPage() {
   return (
     <Screen title="스캔" back="/">
       <div className="page">
-        <div style={{ height: 290, borderRadius: 10, background: 'var(--ink)', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-          <video ref={video} muted playsInline autoPlay style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: on ? 'block' : 'none' }} />
-          <div style={{ width: 180, height: 180, position: 'relative' }}>
-            {(
-              [
-                { top: 0, left: 0, borderTop: 1, borderLeft: 1, radius: '8px 0 0 0' },
-                { top: 0, right: 0, borderTop: 1, borderRight: 1, radius: '0 8px 0 0' },
-                { bottom: 0, left: 0, borderBottom: 1, borderLeft: 1, radius: '0 0 0 8px' },
-                { bottom: 0, right: 0, borderBottom: 1, borderRight: 1, radius: '0 0 8px 0' },
-              ] as const
-            ).map((c, i) => (
-              <span
-                key={i}
-                style={{
-                  position: 'absolute',
-                  width: 32,
-                  height: 32,
-                  top: 'top' in c ? 0 : undefined,
-                  bottom: 'bottom' in c ? 0 : undefined,
-                  left: 'left' in c ? 0 : undefined,
-                  right: 'right' in c ? 0 : undefined,
-                  borderTop: 'borderTop' in c ? '3px solid var(--cream)' : undefined,
-                  borderBottom: 'borderBottom' in c ? '3px solid var(--cream)' : undefined,
-                  borderLeft: 'borderLeft' in c ? '3px solid var(--cream)' : undefined,
-                  borderRight: 'borderRight' in c ? '3px solid var(--cream)' : undefined,
-                  borderRadius: c.radius,
-                }}
-              />
-            ))}
-            <span style={{ position: 'absolute', left: 10, right: 10, top: '50%', height: 2, background: '#4F86D6' }} />
+        <div className="cam">
+          <video ref={video} muted playsInline autoPlay hidden={!on} />
+          <div className="cam-f" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
           </div>
-          <div style={{ position: 'absolute', bottom: 16, left: 12, right: 12, textAlign: 'center', fontSize: 12, color: 'rgba(250,249,246,.92)' }}>
-            {cam.msg || '카메라를 켜고 QR 라벨을 프레임 안에 맞춰주세요'}
+          <div className="cam-t" role="status">
+            {cam.msg || '카메라를 켜고 QR 라벨을 네모 안에 맞춰 주세요'}
           </div>
         </div>
         <button
@@ -194,56 +171,33 @@ export default function ScanPage() {
           {on ? '카메라 끄기' : cam.st === 'wait' ? '카메라 여는 중…' : '카메라 켜기'}
         </button>
 
-        <div>
-          <div className="label">ID 직접 입력</div>
-          <div style={{ display: 'flex', gap: 8 }}>
+        <Field label="ID 직접 입력" error={err}>
+          <div className="send">
             <input
-              className="input mono"
-              style={{ flex: 1, minWidth: 0 }}
+              className={`input code${err ? ' bad' : ''}`}
               value={manual}
               onChange={(e) => {
                 setManual(e.target.value)
                 setErr('')
               }}
               onKeyDown={(e) => e.key === 'Enter' && lookup()}
-              placeholder="예: VE-7K2Q9X4M1B"
+              placeholder="VE-7K2Q9X4M1B"
               aria-label="ID 직접 입력"
             />
-            <button type="button" className="btn btn-primary" style={{ width: 76, height: 46, fontSize: 14, flex: 'none' }} onClick={lookup}>
-              조회
+            <button type="button" className="btn btn-outline" onClick={lookup}>
+              개체 찾기
             </button>
           </div>
-          {err && (
-            <div className="err" role="alert" style={{ marginTop: 6 }}>
-              {err}
-            </div>
-          )}
-        </div>
+        </Field>
 
         {k.owned.length > 0 && (
-          <div>
-            <div className="label" style={{ marginBottom: 8 }}>
-              내 개체 바로 열기
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {k.owned.slice(0, 8).map((a) => (
-                <button
-                  type="button"
-                  key={a.id}
-                  onClick={() => nav(`/animals/${a.id}`)}
-                  style={{ fontSize: 13, fontWeight: 500, minHeight: 44, padding: '7px 10px', borderRadius: 6, background: 'var(--surface)' }}
-                >
-                  <span className="code" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                    {a.code}
-                  </span>{' '}
-                  {nm(a)}
-                </button>
-              ))}
-            </div>
-          </div>
+          <Field label="내 개체 바로 열기">
+            <Chips wrap items={k.owned.slice(0, 8).map((a) => [a.id, a.name || a.code] as const)} value="" onChange={(id) => nav(`/animals/${id}`)} />
+          </Field>
         )}
-        <button type="button" className="lnk" style={{ alignSelf: 'center' }} onClick={() => nav('/transfer')}>
-          분양 코드로 개체 받기 <ChevronRight size={16} />
+        <button type="button" className="notice" onClick={() => nav('/transfer')}>
+          <span className="grow">분양 코드로 개체 받기</span>
+          <ChevronRight size={18} className="chev" />
         </button>
       </div>
     </Screen>

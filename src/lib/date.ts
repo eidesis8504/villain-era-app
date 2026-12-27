@@ -19,7 +19,7 @@ export const yd = (s?: string | null) => (s ? s.slice(2, 10).replace(/-/g, '.') 
 
 export function dateLbl(T: string) {
   const d = new Date(T + 'T00:00:00')
-  return T.replace(/-/g, '.') + ' ' + ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][d.getDay()]
+  return T.replace(/-/g, '.') + ' (' + '일월화수목금토'[d.getDay()] + ')'
 }
 
 export const dow = (s: string) => new Date(s + 'T00:00:00').getDay()

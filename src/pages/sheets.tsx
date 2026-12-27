@@ -93,17 +93,17 @@ export function WeightSheet({
 
   return (
     <Sheet title={`${edit ? '체중 수정' : '체중 기록'} · ${nm(animal)}`} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      <div className="stack">
+        <div className="duo">
           <Field label="측정일" error={tried && badDate}>
-            <input type="date" className={`input mono${tried && badDate ? ' bad' : ''}`} style={{ padding: '0 10px', fontSize: 14 }} value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+            <input type="date" className={`input mono${tried && badDate ? ' bad' : ''}`} value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
           </Field>
           <Field
             label="체중 (g)"
             hint={
               ok &&
               v >= 1000 && (
-                <div className="mono" style={{ fontWeight: 600, fontSize: 12, color: 'var(--sub)', marginTop: 6 }}>
+                <div className="hint" style={{ marginTop: 6 }}>
                   = {fw(v)}
                 </div>
               )
@@ -114,8 +114,7 @@ export function WeightSheet({
               inputMode="decimal"
               step="0.1"
               data-test="weight-input"
-              className={`input mono${tried && !ok ? ' bad' : ''}`}
-              style={{ fontWeight: 600, fontSize: 18, padding: '0 12px' }}
+              className={`input wt-in${tried && !ok ? ' bad' : ''}`}
               value={g}
               onChange={(e) => setG(e.target.value)}
               placeholder="0.0"
@@ -123,22 +122,9 @@ export function WeightSheet({
             />
           </Field>
         </div>
-        <div
-          style={{
-            background: neg ? 'var(--warn-soft)' : 'var(--blue-soft)',
-            borderRadius: 10,
-            padding: '12px 14px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <span style={{ fontSize: 13, color: 'var(--sub)' }}>
-            {prev ? `직전 ${yd(prev.measured_on)} · ${fw(prev.grams)}` : date ? '첫 측정이에요' : ''}
-          </span>
-          <span className="mono" style={{ fontWeight: 600, fontSize: 16, color: neg ? 'var(--warn)' : 'var(--ink)' }}>
-            {df === null ? '—' : fd(df)}
-          </span>
+        <div className={`note${neg ? ' warn' : ''} wt-prev`}>
+          <span className="grow">{prev ? `직전 ${yd(prev.measured_on)} · ${fw(prev.grams)}` : date ? '첫 측정이에요' : ''}</span>
+          <b className={neg ? 'warn' : ''}>{df === null ? '—' : fd(df)}</b>
         </div>
         {(clash || (tried && !ok)) && (
           <div className="err">
@@ -150,20 +136,19 @@ export function WeightSheet({
             {yd(date)}에 {fw(over.grams)} 기록이 있어요 · 저장하면 새 값으로 바뀌어요
           </div>
         )}
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div className="acts">
           {edit && (
             <button
               type="button"
               data-test="weight-delete"
               className={`btn btn-danger${cfmDel ? ' on' : ''}`}
-              style={{ flex: 'none', minWidth: 80, padding: '0 14px', fontSize: 14 }}
               onClick={del}
               disabled={busy}
             >
               {cfmDel ? '한 번 더 누르면 삭제' : '삭제'}
             </button>
           )}
-          <button type="button" data-test="weight-save" className="btn btn-primary" style={{ flex: 1 }} onClick={save} disabled={busy}>
+          <button type="button" data-test="weight-save" className="btn btn-primary" onClick={save} disabled={busy}>
             {busy ? '저장 중…' : edit ? '수정 저장' : over && overOk ? '한 번 더 누르면 바꾸기' : '저장'}
           </button>
         </div>
@@ -191,17 +176,15 @@ export function TransferCode({ t }: { t: Transfer }) {
     }
   }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', textAlign: 'center' }}>
-      <div className="code" data-test="transfer-code" style={{ fontWeight: 600, fontSize: 30, letterSpacing: '.08em' }}>
+    <div className="stack tcode">
+      <div className="code" data-test="transfer-code">
         {fmtCode(t.code)}
       </div>
-      <div style={{ background: '#fff', padding: 12, borderRadius: 10 }}>
-        <QrGrid n={n} cells={cells} size={168} />
-      </div>
-      <div className="hint" style={{ maxWidth: 360 }}>
+      <QrGrid n={n} cells={cells} size={168} />
+      <div className="hint">
         받는 사람이 VILLAIN ERA에서 <b>분양 받기</b>에 코드를 입력하거나 이 QR을 스캔하면 기록이 같은 ID로 복사돼요 · {yd(isoDay(t.expires_at))}까지 사용
       </div>
-      <button type="button" className="btn btn-outline" style={{ width: '100%' }} onClick={share}>
+      <button type="button" className="btn btn-outline" onClick={share}>
         {typeof navigator.share === 'function' ? '링크 공유' : '링크 복사'}
       </button>
     </div>
@@ -245,21 +228,19 @@ export function TransferSheet({ animal, existing, onClose }: { animal: Animal; e
       {made ? (
         <TransferCode t={made} />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="stack">
           <Field label="받는 사육자 (메모)">
             <input className="input" value={label} maxLength={30} onChange={(e) => setLabel(e.target.value)} placeholder="@크레집사 · 선택" />
           </Field>
-          <div>
-            <div className="label">함께 전달할 기록</div>
+          <Field label="함께 전달할 기록">
             <Chips
-              label="함께 전달할 기록"
               wrap
               items={(['w', 'l', 'c'] as const).map((key) => [key, LBL[key]] as const)}
               value={(['w', 'l', 'c'] as const).filter((key) => inc[key])}
               onChange={(key) => setInc((s) => ({ ...s, [key]: !s[key] }))}
             />
-          </div>
-          <div className="hint" style={{ lineHeight: 1.6 }}>
+          </Field>
+          <div className="hint">
             분양 코드를 만들면 이 개체는 '분양' 상태가 돼요. 받는 사람이 코드를 입력하면 그 계정에 같은 ID로 기록이 복사돼요. 받기 전에는 언제든 취소할 수 있어요.
           </div>
           <button type="button" className="btn btn-primary" onClick={create} disabled={busy}>

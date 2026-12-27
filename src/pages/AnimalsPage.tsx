@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Plus, Search } from 'lucide-react'
 import { Screen } from '../app/Screen'
+import { useUrlState } from '../app/useUrlState'
 import { useKeeper } from '../data/keeper'
 import { fd, fw, nm, sexLbl, sexMark, STATUS_LABEL, type AnimalStatus } from '../lib/format'
 import { SPECIES_NAMES, spOf } from '../lib/species'
@@ -13,9 +14,11 @@ type Filter = 'all' | 'F' | 'M' | 'U' | 'out'
 export default function AnimalsPage() {
   const nav = useNavigate()
   const k = useKeeper()
-  const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
-  const [spF, setSpF] = useState('all')
+  // 주소는 조금 늦게 바뀌므로 입력 칸은 따로 들고 있는다 (한글이 깨지지 않게)
+  const [urlQ, setUrlQ] = useUrlState<string>('q', '')
+  const [q, setQ] = useState(urlQ)
+  const [filter, setFilter] = useUrlState<Filter>('f', 'all')
+  const [spF, setSpF] = useUrlState<string>('sp', 'all')
 
   const sps = SPECIES_NAMES.filter((s) => k.animals.some((a) => spOf(a) === s))
   const sp = sps.includes(spF) ? spF : 'all'
@@ -28,15 +31,25 @@ export default function AnimalsPage() {
   return (
     <Screen title="개체" right={{ label: '등록', icon: <Plus size={18} />, onClick: () => nav('/animals/new'), test: 'animal-add' }} wide>
       {k.error ? (
-        <ErrorBox error={k.error} />
+        <ErrorBox error={k.error} onRetry={k.retry} />
       ) : (
         <div className="page" style={{ gap: 0 }}>
           <label className="field">
             <Search size={18} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 · ID · 모프 검색" aria-label="개체 검색" data-test="animal-search" />
+            <input
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value)
+                setUrlQ(e.target.value)
+              }}
+              placeholder="이름 · ID · 모프 검색"
+              aria-label="개체 검색"
+              data-test="animal-search"
+            />
           </label>
           <Chips
             tabs
+            label="개체 거르기"
             style={{ marginTop: 8 }}
             items={[
               ['all', '전체'],
@@ -48,13 +61,13 @@ export default function AnimalsPage() {
             value={filter}
             onChange={setFilter}
           />
-          {sps.length > 1 && <Chips small style={{ marginTop: 12 }} items={[['all', '모든 종'] as const, ...sps.map((s) => [s, s] as const)]} value={sp} onChange={setSpF} />}
+          {sps.length > 1 && <Chips small label="종" style={{ marginTop: 12 }} items={[['all', '모든 종'] as const, ...sps.map((s) => [s, s] as const)]} value={sp} onChange={setSpF} />}
           <div className="micro" style={{ marginTop: 14 }}>
-            {list.length}마리
+            {k.loading ? '불러오는 중' : `${list.length}마리`}
           </div>
           {k.loading && <Spinner center />}
           <div className="rows cols">
-            {list.map((a) => {
+            {(k.loading ? [] : list).map((a) => {
               const l = k.lastW(a.id)
               return (
                 <button type="button" key={a.id} className="row" data-test="animal-row" onClick={() => nav(`/animals/${a.id}`)}>

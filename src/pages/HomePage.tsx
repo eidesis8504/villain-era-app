@@ -4,15 +4,16 @@ import { InstallHint } from '../app/InstallHint'
 import { displayName, useMe } from '../app/auth'
 import { useViewport } from '../app/layout'
 import { Screen } from '../app/Screen'
+import { useToday } from '../app/useToday'
 import { useToggleCheck } from '../data/actions'
 import { useNotices, useNotifications, usePopularPosts } from '../data/community'
 import { useChecks, useKeeper, useTodos } from '../data/keeper'
-import { gap, today, yd } from '../lib/date'
+import { gap, yd } from '../lib/date'
 import { REFUSE_ALERT } from '../lib/feeding'
 import { nm } from '../lib/format'
 import { dayLabel, homeHeadline, namesLine } from '../lib/home'
 import { todosOn } from '../lib/todo'
-import { Avatar } from '../ui/kit'
+import { Avatar, ErrorBox, Spinner } from '../ui/kit'
 import { PostCard, todoRow } from './shared'
 import { SurveyCard } from './SurveyCard'
 
@@ -22,14 +23,26 @@ export default function HomePage() {
   const nav = useNavigate()
   const { profile } = useMe()
   const k = useKeeper()
-  const todos = useTodos().data ?? []
-  const checks = useChecks().data ?? []
+  const tq = useTodos()
+  const cq = useChecks()
+  const todos = tq.data ?? []
+  const checks = cq.data ?? []
   const notice = useNotices().data?.[0]
   const popular = usePopularPosts()
   const unread = (useNotifications().data ?? []).filter((n) => !n.read_at).length
   const toggle = useToggleCheck()
 
-  const T = today()
+  // 받은 기록만 보여 준다: 불러오는 중이거나 실패했을 때 '없음'이나 0으로 보이지 않게
+  const ready = !k.loading && !k.error
+  const todoReady = !!tq.data && !!cq.data
+  const failed = [tq, cq].filter((q) => q.error && !q.data)
+  const error = k.error ?? failed[0]?.error
+  const retry = () => {
+    k.retry()
+    failed.forEach((q) => void q.refetch())
+  }
+
+  const T = useToday()
   const rows = todosOn(todos, T).map((t) => todoRow(t, T, checks, T))
   const done = rows.filter((r) => r.on).length
   const pct = rows.length ? Math.round((done / rows.length) * 100) : 0
@@ -41,7 +54,7 @@ export default function HomePage() {
   const soonEggs = soon.reduce((n, c) => n + k.incub(c), 0)
   const layDue = k.breeders
     .filter((b) => {
-      if (!b.gravid_on || !b.lay_expected_on) return false
+      if (!b.gravid_on || !b.lay_expected_on || k.A(b.female_id)?.status !== 'keeping') return false
       const laidAfter = k.clutches.some((c) => c.dam_id === b.female_id && c.laid_on >= b.gravid_on!)
       return !laidAfter && gap(T, b.lay_expected_on) <= 7
     })
@@ -51,7 +64,8 @@ export default function HomePage() {
   const feedAttn = k.owned.map((x) => ({ x, s: k.feedSum(x.id) })).filter(({ s }) => s.overdue || s.refuseStreak >= REFUSE_ALERT)
   const refusing = feedAttn.filter(({ s }) => s.refuseStreak >= REFUSE_ALERT)
   const overdue = feedAttn.filter(({ s }) => s.refuseStreak < REFUSE_ALERT)
-  const noAnimals = !k.loading && k.animals.length === 0
+  const noAnimals = ready && k.animals.length === 0
+  const showTodos = todoReady && !k.loading
 
   // 급여 확인 줄: 한 마리면 그 개체의 급여 기록으로, 여러 마리면 한꺼번에 기록으로
   const feedRow = (test: string, title: string, list: typeof feedAttn) =>
@@ -95,7 +109,7 @@ export default function HomePage() {
         )}
 
         <div className="span-all" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <InstallHint hasRecords={k.animals.length > 0} />
+          {ready && <InstallHint hasRecords={k.animals.length > 0} />}
           <SurveyCard />
           {notice && (
             <button type="button" className="notice" data-test="home-notice" onClick={() => nav('/notices')}>
@@ -110,6 +124,8 @@ export default function HomePage() {
           <div className="meta" style={{ marginTop: 20 }}>
             {dayLabel(T)}
           </div>
+          {error && <ErrorBox error={error} onRetry={retry} />}
+          {!error && !noAnimals && !showTodos && <Spinner center />}
           {noAnimals ? (
             <>
               <h1 className="h-display" style={{ marginTop: 4 }}>
@@ -123,12 +139,14 @@ export default function HomePage() {
               </button>
             </>
           ) : (
-            <h1 className="h-display" style={{ marginTop: 4, maxWidth: 300 }}>
-              {homeHeadline(rows.length, done)}
-            </h1>
+            showTodos && (
+              <h1 className="h-display" style={{ marginTop: 4, maxWidth: 300 }}>
+                {homeHeadline(rows.length, done)}
+              </h1>
+            )
           )}
 
-          {rows.length > 0 && (
+          {showTodos && rows.length > 0 && (
             <>
               <div className="prog" style={{ margin: '16px 0 4px' }}>
                 <div style={{ width: `${pct}%` }} />
@@ -162,7 +180,7 @@ export default function HomePage() {
             </button>
           )}
 
-          {(feedAttn.length > 0 || layDue.length > 0) && (
+          {ready && (feedAttn.length > 0 || layDue.length > 0) && (
             <section data-test="attention" style={{ marginTop: 28 }}>
               <h2 className="h-title">확인이 필요해요</h2>
               <div className="rows">
@@ -198,7 +216,9 @@ export default function HomePage() {
                 <span className="tile-h">
                   <Utensils size={18} /> 급여
                 </span>
-                {feedAttn.length > 0 ? (
+                {!ready ? (
+                  <span className="tile-v">-</span>
+                ) : feedAttn.length > 0 ? (
                   <span className="tile-v warn">
                     {feedAttn.length}
                     <small>마리 확인 필요</small>
@@ -211,19 +231,27 @@ export default function HomePage() {
                 <span className="tile-h">
                   <Weight size={18} /> 체중
                 </span>
-                <span className="tile-v">
-                  {measured}
-                  <small>/ {k.owned.length} 이번 달 측정</small>
-                </span>
+                {ready ? (
+                  <span className="tile-v">
+                    {measured}
+                    <small>/ {k.owned.length} 이번 달 측정</small>
+                  </span>
+                ) : (
+                  <span className="tile-v">-</span>
+                )}
               </button>
               <button type="button" className="tile" data-test="tile-clutch" onClick={() => nav('/clutch')}>
                 <span className="tile-h">
                   <Egg size={18} /> 산란
                 </span>
-                <span className="tile-v">
-                  {eggs}
-                  <small>개 부화 중{soonEggs ? ` · 7일 안 ${soonEggs}` : ''}</small>
-                </span>
+                {ready ? (
+                  <span className="tile-v">
+                    {eggs}
+                    <small>개 부화 중{soonEggs ? ` · 7일 안 ${soonEggs}` : ''}</small>
+                  </span>
+                ) : (
+                  <span className="tile-v">-</span>
+                )}
               </button>
               <button type="button" className="tile" data-test="tile-lineage" onClick={() => nav('/lineage')}>
                 <span className="tile-h">
@@ -241,6 +269,8 @@ export default function HomePage() {
                 더보기 <ChevronRight size={16} />
               </button>
             </div>
+            {popular.isPending && <Spinner center />}
+            {popular.error && !popular.data && <ErrorBox error={popular.error} onRetry={() => popular.refetch()} />}
             {popular.data && !popular.data.length && <div className="empty">아직 커뮤니티 글이 없어요</div>}
             {(popular.data ?? []).map((p) => (
               <PostCard key={p.id} p={p} compact />

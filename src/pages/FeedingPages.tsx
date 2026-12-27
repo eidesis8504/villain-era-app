@@ -1,5 +1,5 @@
 // 급여 기록 목록(개체별)과 한꺼번에 기록(여러 개체)
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Check, ChevronRight } from 'lucide-react'
 import { Screen } from '../app/Screen'
@@ -28,7 +28,7 @@ export function FeedingListPage() {
   const [sheet, setSheet] = useState<{ edit: Feeding | null } | null>(null)
   const a = k.A(id)
 
-  if (k.error) return <Screen title="급여" back="/feedings"><ErrorBox error={k.error} /></Screen>
+  if (k.error) return <Screen title="급여" back="/feedings"><ErrorBox error={k.error} onRetry={k.retry} /></Screen>
   if (k.loading || (k.fetching && !a)) return <Screen title="급여" back="/feedings"><Spinner center /></Screen>
   if (!a) return <Screen title="급여" back="/feedings"><div className="empty">개체를 찾을 수 없어요</div></Screen>
 
@@ -71,7 +71,14 @@ export function FeedingListPage() {
             </div>
             <div className="list-card" style={{ padding: '0 16px' }}>
               {rows.map((x) => (
-                <div key={x.id} className="list-row" style={{ padding: '12px 0' }} onClick={() => setSheet({ edit: x })}>
+                <button
+                  type="button"
+                  key={x.id}
+                  data-test="feeding-row"
+                  className="list-row"
+                  style={{ padding: '12px 0' }}
+                  onClick={() => setSheet({ edit: x })}
+                >
                   <span className="mono" style={{ fontSize: 13, color: 'var(--muted)', width: 60, flex: 'none' }}>
                     {yd(x.fed_on).slice(3)}
                   </span>
@@ -82,7 +89,7 @@ export function FeedingListPage() {
                     {[x.food, x.amount].filter(Boolean).join(' ') || '—'}
                     {x.note && <span style={{ color: 'var(--muted)' }}> · {x.note}</span>}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           </div>
@@ -108,6 +115,7 @@ export function FeedingBulkPage() {
   const [picked, setFood] = useState<string | null>(null)
   const food = picked ?? bulkDefaultFood(k.owned.map(spOf), preset)
   const [busy, setBusy] = useState(false)
+  const saving = useRef(false)
   const owned = useMemo(() => {
     // 확인이 필요한 개체(주기 초과·연속 거부)를 위로
     const score = (id: string) => {
@@ -117,7 +125,7 @@ export function FeedingBulkPage() {
     return [...k.owned].sort((x, y) => score(y.id) - score(x.id) || (x.code < y.code ? -1 : 1))
   }, [k])
 
-  if (k.error) return <Screen title="한꺼번에 급여 기록" back="/"><ErrorBox error={k.error} /></Screen>
+  if (k.error) return <Screen title="한꺼번에 급여 기록" back="/"><ErrorBox error={k.error} onRetry={k.retry} /></Screen>
   if (k.loading) return <Screen title="한꺼번에 급여 기록" back="/"><Spinner center /></Screen>
 
   const toggle = (id: string) =>
@@ -130,42 +138,55 @@ export function FeedingBulkPage() {
   const allOn = owned.length > 0 && sel.size === owned.length
 
   const save = async () => {
-    if (!sel.size || busy) return
+    if (!sel.size || saving.current) return
+    saving.current = true
     setBusy(true)
     const T = today()
     const rows = [...sel].map((animal_id) => ({ animal_id, fed_on: T, result, food: food.trim().slice(0, 30) }))
     const { error } = await supabase.from('feedings').insert(rows)
+    if (error) ui.toast(errMsg(error, '급여 기록을 저장하지 못했어요'), 'warn')
+    else {
+      setSel(new Set())
+      await refresh('feedings', 'notifications')
+      ui.toast(`${rows.length}마리 급여 기록 · ${FEED_RESULT_LABEL[result]}`)
+    }
+    // 목록을 다시 받을 때까지 버튼을 막아, 한 번 더 눌러 두 번 저장되지 않게 한다
+    saving.current = false
     setBusy(false)
-    if (error) return ui.toast(errMsg(error, '급여 기록을 저장하지 못했어요'), 'warn')
-    await refresh('feedings', 'notifications')
-    ui.toast(`${rows.length}마리 급여 기록 · ${FEED_RESULT_LABEL[result]}`)
-    setSel(new Set())
   }
 
   return (
-    <Screen title="한꺼번에 급여 기록" back="/">
+    <Screen
+      title="한꺼번에 급여 기록"
+      back="/"
+      footer={
+        <div style={{ padding: '10px 20px' }}>
+          <button type="button" data-test="bulk-save" className="btn btn-primary" style={{ width: '100%' }} onClick={save} disabled={!sel.size || busy}>
+            {busy ? '저장 중…' : sel.size ? `선택한 ${sel.size}마리 기록` : '기록할 개체를 골라 주세요'}
+          </button>
+        </div>
+      }
+    >
       <div className="page">
         <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="label" style={{ margin: 0 }}>
             오늘 결과
           </div>
-          <Seg height={44} items={FEED_RESULTS.map((r) => [r, FEED_RESULT_LABEL[r]] as const)} value={result} onChange={setResult} />
+          <Seg label="오늘 결과" height={44} items={FEED_RESULTS.map((r) => [r, FEED_RESULT_LABEL[r]] as const)} value={result} onChange={setResult} />
           <Chips
             wrap
             small
+            label="먹이"
             items={bulkFoodChoices(ALL_FOODS, preset).map((x) => [x, x] as const)}
             value={food}
             onChange={(x) => setFood(food === x ? '' : x)}
           />
-          <button type="button" data-test="bulk-save" className="btn btn-primary" onClick={save} disabled={!sel.size || busy}>
-            {busy ? '저장 중…' : sel.size ? `선택한 ${sel.size}마리 기록` : '기록할 개체를 골라 주세요'}
-          </button>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
           <span style={{ fontSize: 13, color: 'var(--muted)' }}>사육 중 {owned.length}마리</span>
           <button
             type="button"
-            style={{ fontSize: 13, fontWeight: 600, color: 'var(--blue)' }}
+            style={{ fontSize: 13, fontWeight: 600, color: 'var(--blue)', padding: '14px 10px', margin: '-14px -10px' }}
             onClick={() => setSel(allOn ? new Set() : new Set(owned.map((x) => x.id)))}
           >
             {allOn ? '선택 해제' : '모두 선택'}
@@ -178,19 +199,27 @@ export function FeedingBulkPage() {
             const warn = s.refuseStreak >= REFUSE_ALERT || s.overdue
             return (
               <div key={x.id} className="list-row" style={{ padding: '10px 0' }} onClick={() => toggle(x.id)}>
-                <span aria-hidden className={`check${on ? ' on' : ''}`}>
-                  {on && <Check size={16} />}
-                </span>
-                <AnimalThumb path={x.photo_path} mark={x.sex === 'F' ? '♀' : x.sex === 'M' ? '♂' : '–'} size={38} radius={10} />
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span className="ellipsis" style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
-                    {nm(x)} <span className="code" style={{ fontSize: 11, color: 'var(--muted)' }}>{x.code}</span>
-                  </span>
-                  <span style={{ display: 'block', fontSize: 12, color: warn ? 'var(--warn)' : 'var(--muted)' }}>{feedLine(s)}</span>
-                </span>
+                {/* 누르면 바깥 줄의 onClick이 받는다 (줄 어디를 눌러도 골라진다) */}
                 <button
                   type="button"
-                  aria-label="급여 기록 보기"
+                  role="checkbox"
+                  aria-checked={on}
+                  style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' }}
+                >
+                  <span aria-hidden className={`check${on ? ' on' : ''}`}>
+                    {on && <Check size={16} />}
+                  </span>
+                  <AnimalThumb path={x.photo_path} mark={x.sex === 'F' ? '♀' : x.sex === 'M' ? '♂' : '–'} size={38} radius={10} />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span className="ellipsis" style={{ display: 'block', fontSize: 14, fontWeight: 600 }}>
+                      {nm(x)} <span className="code" style={{ fontSize: 11, color: 'var(--muted)' }}>{x.code}</span>
+                    </span>
+                    <span style={{ display: 'block', fontSize: 12, color: warn ? 'var(--warn)' : 'var(--muted)' }}>{feedLine(s)}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`${nm(x)} 급여 기록 보기`}
                   onClick={(e) => {
                     e.stopPropagation()
                     nav(`/animals/${x.id}/feeding`)

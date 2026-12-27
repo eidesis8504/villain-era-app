@@ -56,7 +56,7 @@ export function buildConsult(args: {
   const fsum = feedSummary(args.feeds, null, args.today)
   const from = addD(args.today, -30)
   const symptoms = args.logs
-    .filter((l) => l.logged_on >= from && l.logged_on <= args.today)
+    .filter((l) => (l.logged_on >= from || !l.resolved_on) && l.logged_on <= args.today)
     .sort((a, b) => (a.logged_on === b.logged_on ? b.id - a.id : a.logged_on < b.logged_on ? 1 : -1))
     .map((l) => ({ d: l.logged_on, area: l.area, level: l.level, note: l.note }))
   const last = [...args.visits].sort((a, b) => (a.visited_on === b.visited_on ? b.id - a.id : a.visited_on < b.visited_on ? 1 : -1))[0]

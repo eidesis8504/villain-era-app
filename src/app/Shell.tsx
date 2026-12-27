@@ -217,7 +217,8 @@ export function AppShell() {
     <div className={`frame${desk ? ' desk' : ''}`}>
       {desk && <Sidebar />}
       <div className="frame-main">
-        <Outlet />
+        {/* 같은 화면에서 개체만 바뀌어도(알림을 눌렀을 때 등) 열어 둔 창과 쓰던 값이 따라가지 않게 새로 시작한다 */}
+        <Outlet key={loc.pathname} />
         {!desk && !isThread(loc.pathname) && <BottomNav />}
       </div>
       <NotificationWatcher />

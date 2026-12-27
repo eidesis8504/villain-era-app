@@ -11,6 +11,9 @@ export type Resume = {
   owner: { nickname: string | null; badge: string | null; since: string; hz?: number }
   // 날짜순. 건강 기록·급여량·메모는 서버가 넣지 않는다
   weights: { d: string; g: number }[]
+  // 기록이 아주 많으면 weights에는 최근 것만 온다. 전체 횟수와 첫 측정은 따로 온다 (예전 서버 응답에는 없다)
+  weight_count?: number
+  weight_first?: { d: string; g: number } | null
   feedings: { d: string; r: FeedResult; f: string }[]
   sire: ResumeNode | null
   dam: ResumeNode | null
@@ -26,14 +29,15 @@ export function cleanToken(input: string | undefined): string | null {
 export const resumePath = (token: string) => `/r/${token}`
 
 // 체중 요약: 최근 값, 첫 측정 대비 변화, 그래프 점(최근 12개)
-export function resumeWeight(ws: Resume['weights']) {
+export function resumeWeight(ws: Resume['weights'], total?: number, first?: Resume['weight_first']) {
   if (!ws.length) return { count: 0, last: null, lastDay: null, gain: null, pts: [] as number[] }
   const last = ws[ws.length - 1]
+  const count = total ?? ws.length
   return {
-    count: ws.length,
+    count,
     last: last.g,
     lastDay: last.d,
-    gain: ws.length > 1 ? round1(last.g - ws[0].g) : null,
+    gain: count > 1 ? round1(last.g - (first ?? ws[0]).g) : null,
     pts: ws.slice(-12).map((w) => w.g),
   }
 }

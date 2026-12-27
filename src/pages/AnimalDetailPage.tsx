@@ -1,14 +1,16 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { ArrowLeftRight, Camera, ChevronRight, Egg, FileText, HeartPulse, Network, QrCode, Utensils, Weight } from 'lucide-react'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
+import { useToday } from '../app/useToday'
 import { useKeeper, useRefresh, useTransfers, type Animal, type Keeper, type Origin, type Transfer } from '../data/keeper'
 import { ageParts } from '../lib/age'
-import { gap, isoDay, today, yd } from '../lib/date'
+import { gap, isoDay, yd } from '../lib/date'
 import { fd, fw, nm, sexLbl, sexMark, STATUS_LABEL, type AnimalStatus } from '../lib/format'
 import { spOf } from '../lib/species'
 import { errMsg, publicUrl, supabase } from '../lib/supabase'
+import { openTransfer } from '../lib/transfer'
 import { ErrorBox, Spinner } from '../ui/kit'
 import { useMyShares } from '../data/adopt'
 import { useMatings } from '../data/breeding'
@@ -159,55 +161,73 @@ function feed(k: Keeper, a: Animal, sent: Transfer[], logs: HealthLog[], visits:
   return ev.sort((x, y) => (x.k < y.k ? 1 : -1)).slice(0, 20)
 }
 
+// 알림을 눌러 다른 개체로 넘어가면 열어 둔 창과 쓰던 값을 새로 시작한다 (다른 개체에 저장되지 않게)
 export default function AnimalDetailPage() {
   const { id = '' } = useParams()
+  return <AnimalDetail key={id} id={id} />
+}
+
+function AnimalDetail({ id }: { id: string }) {
   const nav = useNavigate()
   const ui = useUI()
   const refresh = useRefresh()
   const k = useKeeper()
-  const transfers = useTransfers().data ?? []
+  const T = useToday()
+  const transfersQ = useTransfers()
   // ?feed=1 (제품 QR로 시작해 첫 개체를 등록한 직후): 급여 기록을 한 번 열고 주소에서 표시를 지운다
   const [params, setParams] = useSearchParams()
   const [sheet, setSheet] = useState<null | 'weight' | 'transfer' | 'feeding' | 'resume'>(() =>
     params.get('feed') === '1' ? 'feeding' : null,
   )
   // 분양 이력서 링크가 살아 있는 개체
-  const shares = useMyShares().data
+  const sharesQ = useMyShares()
+  const shares = sharesQ.data
   useEffect(() => {
     if (params.has('feed')) setParams({}, { replace: true })
   }, [params, setParams])
-  const healthLogs = useHealthLogs().data
-  const vetVisits = useVetVisits().data
-  const matings = useMatings().data ?? []
+  const logsQ = useHealthLogs()
+  const visitsQ = useVetVisits()
+  const matingsQ = useMatings()
   const [showCode, setShowCode] = useState<Transfer | null>(null)
   const [cancelling, setCancelling] = useState(false)
+  const busy = useRef(false)
   const a = k.A(id)
 
-  if (k.error) return <Screen title="개체 상세" back="/animals"><ErrorBox error={k.error} /></Screen>
+  if (k.error) return <Screen title="개체 상세" back="/animals"><ErrorBox error={k.error} onRetry={k.retry} /></Screen>
   if (k.loading || (k.fetching && !a)) return <Screen title="개체 상세" back="/animals"><Spinner center /></Screen>
   if (!a) return <Screen title="개체 상세" back="/animals"><div className="empty">개체를 찾을 수 없어요</div></Screen>
 
   const l = k.lastW(a.id)
   const fsum = k.feedSum(a.id)
-  const myLogs = (healthLogs ?? []).filter((x) => x.animal_id === a.id)
-  const myVisits = (vetVisits ?? []).filter((x) => x.animal_id === a.id)
+  const myLogs = (logsQ.data ?? []).filter((x) => x.animal_id === a.id)
+  const myVisits = (visitsQ.data ?? []).filter((x) => x.animal_id === a.id)
   const openLogs = myLogs.filter((x) => !x.resolved_on)
-  const nextVisit = myVisits.map((v) => v.next_visit).filter((d): d is string => !!d && d >= today()).sort()[0]
+  const nextVisit = myVisits.map((v) => v.next_visit).filter((d): d is string => !!d && d >= T).sort()[0]
   const sire = k.A(a.sire_id)
   const dam = k.A(a.dam_id)
   const cs = k.clutches.filter((c) => (a.sex === 'F' ? c.dam_id === a.id : c.sire_id === a.id))
   const kids = k.animals.filter((x) => x.dam_id === a.id || x.sire_id === a.id)
-  const sent = transfers.filter((t) => t.animal_id === a.id && t.owner_id === a.owner_id)
-  const pending = sent.find((t) => !t.claimed_at && !t.canceled_at)
+  // 못 받은 목록은 '없음'이 아니라 '불러오는 중'이나 '불러오지 못했어요'로 보인다
+  const missing = (q: { data: unknown; error: unknown }) => (q.data !== undefined ? '' : q.error ? '불러오지 못했어요' : '불러오는 중…')
+  const extra = [logsQ, visitsQ, matingsQ, transfersQ]
+  const extraFailed = extra.filter((q) => q.error && q.data === undefined)
+  const extraLoading = extra.some((q) => q.data === undefined && !q.error)
+  const sent = (transfersQ.data ?? []).filter((t) => t.animal_id === a.id && t.owner_id === a.owner_id)
+  const open = openTransfer(sent)
+  const pending = open?.t
   const claimed = sent.find((t) => t.claimed_at)
   const photo = a.photo_path ? publicUrl('animal-photos', a.photo_path) : ''
 
-  const statusTxt =
-    a.status === 'sold'
-      ? pending
-        ? `분양 진행 중 · 코드 ${pending.code.slice(0, 4)}-${pending.code.slice(4)} · 받는 사람이 코드를 입력하면 기록이 전달돼요`
-        : claimed
-          ? `분양 완료 · ${claimed.claimer?.nickname ?? '회원'} · ${yd(isoDay(claimed.claimed_at!))}`
+  // 열린 코드는 개체 상태가 무엇이든 보여 준다 (취소할 수 있어야 한다)
+  const statusTxt = open
+    ? open.expired
+      ? '분양 코드가 만료됐어요 · 취소한 뒤 새 코드를 만들어 주세요'
+      : `${a.status === 'sold' ? '분양 진행 중' : '아직 쓸 수 있는 분양 코드가 있어요'} · 코드 ${open.t.code.slice(0, 4)}-${open.t.code.slice(4)} · 받는 사람이 코드를 입력하면 기록이 전달돼요`
+    : a.status === 'sold'
+      ? claimed
+        ? `분양 완료 · ${claimed.claimer?.nickname ?? '회원'} · ${yd(isoDay(claimed.claimed_at!))}`
+        : missing(transfersQ)
+          ? `분양 기록 · ${missing(transfersQ)}`
           : '분양 완료'
       : a.status === 'external'
         ? '외부 개체 · 혈통 추적용으로 등록됨'
@@ -216,16 +236,17 @@ export default function AnimalDetailPage() {
           : ''
 
   const cancelTransfer = async () => {
-    if (!pending) return
+    if (!pending || busy.current) return
     if (!cancelling) return setCancelling(true)
+    busy.current = true
     const { error } = await supabase.rpc('cancel_transfer', { p_id: pending.id })
+    if (!error) await refresh('animals', 'transfers')
+    busy.current = false
     setCancelling(false)
     if (error) return ui.toast(errMsg(error, '분양을 취소하지 못했어요'), 'warn')
-    await refresh('animals', 'transfers')
-    ui.toast('분양을 취소했어요 · 다시 사육 중으로 바뀌었어요')
+    ui.toast(a.status === 'sold' ? '분양을 취소했어요 · 다시 사육 중으로 바뀌었어요' : '분양 코드를 취소했어요')
   }
 
-  const T = today()
   const age = ageParts(a.hatch_date, T)
   const feedWarn = fsum.refuseStreak >= REFUSE_ALERT || fsum.overdue
   const lastOpen = openLogs[openLogs.length - 1]
@@ -274,10 +295,12 @@ export default function AnimalDetailPage() {
                 <span>{statusTxt}</span>
                 {pending && (
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <button type="button" className="btn btn-outline btn-xs" style={{ flex: 1 }} onClick={() => setShowCode(pending)}>
-                      코드 · QR 보기
-                    </button>
-                    <button type="button" className={`btn btn-danger btn-xs${cancelling ? ' on' : ''}`} style={{ flex: 1 }} onClick={cancelTransfer}>
+                    {!open.expired && (
+                      <button type="button" className="btn btn-outline btn-xs" style={{ flex: 1 }} onClick={() => setShowCode(pending)}>
+                        코드 · QR 보기
+                      </button>
+                    )}
+                    <button type="button" data-test="transfer-cancel" className={`btn btn-danger btn-xs${cancelling ? ' on' : ''}`} style={{ flex: 1 }} onClick={cancelTransfer}>
                       {cancelling ? '한 번 더 누르면 취소' : '분양 취소'}
                     </button>
                   </div>
@@ -353,9 +376,8 @@ export default function AnimalDetailPage() {
                 '건강',
                 lastOpen
                   ? `${lastOpen.area} · ${LEVEL_LABEL[lastOpen.level]}${openLogs.length > 1 ? ` 외 ${openLogs.length - 1}건` : ''}`
-                  : nextVisit
-                    ? `다음 재진 ${yd(nextVisit)} (D-${gap(T, nextVisit)})`
-                    : '진행 중인 증상 없음',
+                  : missing(logsQ) ||
+                      (nextVisit ? `다음 재진 ${yd(nextVisit)} (D-${gap(T, nextVisit)})` : missing(visitsQ) || '진행 중인 증상 없음'),
                 () => nav(`/animals/${a.id}/health`),
                 !!lastOpen,
               )}
@@ -379,10 +401,13 @@ export default function AnimalDetailPage() {
               분양 · 라벨
             </h2>
             <div className="rows">
-              {line('resume-open', <FileText size={20} />, '분양 이력서', shares?.has(a.id) ? '링크 켜짐' : '링크 만들기', () => setSheet('resume'))}
-              {line('transfer-open', <ArrowLeftRight size={20} />, '분양 이전', '코드로 넘기기', () =>
-                a.status === 'keeping' ? setSheet('transfer') : ui.toast('사육 중인 개체만 분양 이전할 수 있어요', 'warn'),
-              )}
+              {line('resume-open', <FileText size={20} />, '분양 이력서', missing(sharesQ) || (shares?.has(a.id) ? '링크 켜짐' : '링크 만들기'), () => setSheet('resume'))}
+              {line('transfer-open', <ArrowLeftRight size={20} />, '분양 이전', '코드로 넘기기', () => {
+                if (open?.expired) return ui.toast('만료된 분양 코드를 먼저 취소해 주세요', 'warn')
+                if (open) return setShowCode(open.t)
+                if (a.status !== 'keeping') return ui.toast('사육 중인 개체만 분양 이전할 수 있어요', 'warn')
+                setSheet('transfer')
+              })}
               {line('row-qr', <QrCode size={20} />, 'QR 라벨', '', () => nav(`/animals/${a.id}/qr`))}
             </div>
           </div>
@@ -392,8 +417,18 @@ export default function AnimalDetailPage() {
           <h2 className="h-title" style={{ marginTop: 28 }}>
             활동 기록
           </h2>
+          {extraFailed.length > 0 ? (
+            <div className="hint" data-test="log-missing" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              일부 기록을 불러오지 못했어요
+              <button type="button" className="btn btn-outline btn-xs" onClick={() => extraFailed.forEach((q) => void q.refetch())}>
+                다시 시도
+              </button>
+            </div>
+          ) : (
+            extraLoading && <div className="hint">기록을 불러오는 중…</div>
+          )}
           <div className="rows log">
-            {feed(k, a, sent, myLogs, myVisits, matings).map((f, i) => (
+            {feed(k, a, sent, myLogs, myVisits, matingsQ.data ?? []).map((f, i) => (
               <div key={i} className="row" style={{ alignItems: 'flex-start' }}>
                 <span className="meta" style={{ width: 58, flex: 'none', paddingTop: 2 }}>
                   {f.date}

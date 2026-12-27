@@ -2,10 +2,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useMe } from '../app/auth'
+import { useViewport } from '../app/layout'
 import { useUI } from '../app/ui'
 import { errMsg, supabase } from '../lib/supabase'
 import { SURVEY_SNOOZE_DAYS, SURVEY_SNOOZE_KEY, surveyDue } from '../lib/survey'
-import { Chips } from '../ui/kit'
+import { Chips, Field } from '../ui/kit'
 
 const FEATURES = ['개체', '체중', '급여', '건강', '번식', '할 일', '커뮤니티', 'QR', '분양'] as const
 
@@ -21,6 +22,7 @@ function snoozeUntil(): number | null {
 export function SurveyCard() {
   const { profile, uid } = useMe()
   const ui = useUI()
+  const { desk, tablet } = useViewport()
   const qc = useQueryClient()
   const [nps, setNps] = useState<number | null>(null)
   const [best, setBest] = useState<string>('')
@@ -66,9 +68,8 @@ export function SurveyCard() {
           30초면 끝나요 · 답은 앱을 다듬는 데만 써요
         </div>
       </div>
-      <div>
-        <div className="label">친구에게 추천할 의향 (0 전혀 없음 ~ 10 매우 높음)</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(11, 1fr)', gap: 4 }}>
+      <Field label="친구에게 추천할 의향 (0 전혀 없음 ~ 10 매우 높음)">
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${desk || tablet ? 11 : 6}, 1fr)`, gap: 4 }}>
           {Array.from({ length: 11 }, (_, i) => (
             <button
               type="button"
@@ -76,19 +77,17 @@ export function SurveyCard() {
               className={`chip${nps === i ? ' on' : ''}`}
               aria-pressed={nps === i}
               onClick={() => setNps(i)}
-              style={{ height: 36, padding: 0, justifyContent: 'center' }}
+              style={{ height: 44, padding: 0, justifyContent: 'center' }}
             >
               {i}
             </button>
           ))}
         </div>
-      </div>
-      <div>
-        <div className="label">가장 쓸모 있는 기능 (선택)</div>
+      </Field>
+      <Field label="가장 쓸모 있는 기능 (선택)">
         <Chips wrap small items={FEATURES.map((f) => [f as string, f] as const)} value={best} onChange={(f) => setBest(best === f ? '' : f)} />
-      </div>
-      <div>
-        <div className="label">아쉬운 점이나 바라는 점 (선택)</div>
+      </Field>
+      <Field label="아쉬운 점이나 바라는 점 (선택)">
         <textarea
           className="input"
           style={{ height: 80, fontSize: 15, lineHeight: 1.5, padding: 10 }}
@@ -96,7 +95,7 @@ export function SurveyCard() {
           maxLength={1000}
           onChange={(e) => setWish(e.target.value.slice(0, 1000))}
         />
-      </div>
+      </Field>
       <div style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="btn btn-plain" style={{ flex: 1 }} onClick={snooze}>
           나중에

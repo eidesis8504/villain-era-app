@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
+import { useToday } from '../app/useToday'
 import { useHealthLogs, useHealthPhotoUrls, useVetVisits } from '../data/health'
 import { useKeeper } from '../data/keeper'
-import { addD, gap, today, yd } from '../lib/date'
+import { addD, gap, yd } from '../lib/date'
 import { nm } from '../lib/format'
 import { buildConsult, HEALTH_NOTICE, LEVEL_LABEL, type HealthLog, type VetVisit } from '../lib/health'
 import { downloadBlob } from '../lib/qr'
@@ -15,29 +16,52 @@ import { SymptomSheet, VetSheet } from './HealthSheets'
 
 type SheetState = null | { type: 'symptom'; edit: HealthLog | null } | { type: 'vet'; edit: VetVisit | null }
 
-export function HealthPage() {
-  const { id = '' } = useParams()
-  const nav = useNavigate()
+// 받아 둔 기록이 없는데 실패한 것만 오류로 본다 (뒤에서 다시 받다가 실패하면 보던 화면과 쓰던 창을 그대로 둔다)
+function useHealthData() {
   const k = useKeeper()
   const logsQ = useHealthLogs()
   const visitsQ = useVetVisits()
+  const failed = [logsQ, visitsQ].filter((q) => q.error && !q.data)
+  return {
+    k,
+    allLogs: logsQ.data ?? [],
+    allVisits: visitsQ.data ?? [],
+    err: k.error ?? failed[0]?.error,
+    loading: k.loading || logsQ.isPending || visitsQ.isPending,
+    retry: () => {
+      k.retry()
+      failed.forEach((q) => void q.refetch())
+    },
+  }
+}
+
+export function HealthPage() {
+  const { id = '' } = useParams()
+  const nav = useNavigate()
+  const { k, allLogs, allVisits, err, loading, retry } = useHealthData()
   const [sheet, setSheet] = useState<SheetState>(null)
   const a = k.A(id)
-  const logs = (logsQ.data ?? []).filter((x) => x.animal_id === id).reverse()
-  const visits = (visitsQ.data ?? []).filter((x) => x.animal_id === id).reverse()
+  const logs = allLogs.filter((x) => x.animal_id === id).reverse()
+  const visits = allVisits.filter((x) => x.animal_id === id).reverse()
+  const T = useToday()
   const urls = useHealthPhotoUrls(logs.flatMap((x) => x.photos)).data ?? {}
 
-  const err = k.error || logsQ.error || visitsQ.error
-  if (err) return <Screen title="건강" back={`/animals/${id}`}><ErrorBox error={err} /></Screen>
-  if (k.loading || logsQ.isLoading || visitsQ.isLoading) return <Screen title="건강" back={`/animals/${id}`}><Spinner center /></Screen>
+  if (err) return <Screen title="건강" back={`/animals/${id}`}><ErrorBox error={err} onRetry={retry} /></Screen>
+  if (loading) return <Screen title="건강" back={`/animals/${id}`}><Spinner center /></Screen>
   if (!a) return <Screen title="건강" back="/animals"><div className="empty">개체를 찾을 수 없어요</div></Screen>
 
   const open = logs.filter((x) => !x.resolved_on)
   const done = logs.filter((x) => x.resolved_on)
-  const T = today()
 
   const logRow = (x: HealthLog) => (
-    <div key={x.id} className="list-row" style={{ padding: '12px 0', alignItems: 'flex-start' }} onClick={() => setSheet({ type: 'symptom', edit: x })}>
+    <button
+      type="button"
+      key={x.id}
+      data-test="symptom-row"
+      className="list-row"
+      style={{ padding: '12px 0', alignItems: 'flex-start' }}
+      onClick={() => setSheet({ type: 'symptom', edit: x })}
+    >
       <span className="mono" style={{ fontSize: 12, color: 'var(--muted)', width: 58, flex: 'none', paddingTop: 2 }}>
         {yd(x.logged_on)}
       </span>
@@ -55,7 +79,7 @@ export function HealthPage() {
           </span>
         )}
       </span>
-    </div>
+    </button>
   )
 
   return (
@@ -83,7 +107,14 @@ export function HealthPage() {
         <div className="section-title">진료 기록</div>
         <div className="list-card" style={{ padding: '0 16px' }}>
           {visits.map((v) => (
-            <div key={v.id} className="list-row" style={{ padding: '12px 0', alignItems: 'flex-start' }} onClick={() => setSheet({ type: 'vet', edit: v })}>
+            <button
+              type="button"
+              key={v.id}
+              data-test="vet-row"
+              className="list-row"
+              style={{ padding: '12px 0', alignItems: 'flex-start' }}
+              onClick={() => setSheet({ type: 'vet', edit: v })}
+            >
               <span className="mono" style={{ fontSize: 12, color: 'var(--muted)', width: 58, flex: 'none', paddingTop: 2 }}>
                 {yd(v.visited_on)}
               </span>
@@ -100,7 +131,7 @@ export function HealthPage() {
                   )}
                 </span>
               </span>
-            </div>
+            </button>
           ))}
           {!visits.length && <div style={{ padding: '14px 0', fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>진료 기록이 없어요</div>}
         </div>
@@ -124,26 +155,24 @@ export function ConsultPage() {
   const { id = '' } = useParams()
   const nav = useNavigate()
   const ui = useUI()
-  const k = useKeeper()
-  const logsQ = useHealthLogs()
-  const visitsQ = useVetVisits()
+  const { k, allLogs, allVisits, err, loading, retry } = useHealthData()
   const [pick, setPick] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const a = k.A(id)
-  const logs = (logsQ.data ?? []).filter((x) => x.animal_id === id)
-  const visits = (visitsQ.data ?? []).filter((x) => x.animal_id === id)
-  const T = today()
+  const logs = allLogs.filter((x) => x.animal_id === id)
+  const visits = allVisits.filter((x) => x.animal_id === id)
+  const T = useToday()
   const recentPhotos = logs.filter((x) => x.logged_on >= addD(T, -30) || !x.resolved_on).flatMap((x) => x.photos).slice(-9)
   const urls = useHealthPhotoUrls(recentPhotos).data ?? {}
 
-  const err = k.error || logsQ.error || visitsQ.error
-  if (err) return <Screen title="상담 카드" back={`/animals/${id}`}><ErrorBox error={err} /></Screen>
-  if (k.loading || logsQ.isLoading || visitsQ.isLoading) return <Screen title="상담 카드" back={`/animals/${id}`}><Spinner center /></Screen>
+  if (err) return <Screen title="상담 카드" back={`/animals/${id}`}><ErrorBox error={err} onRetry={retry} /></Screen>
+  if (loading) return <Screen title="상담 카드" back={`/animals/${id}`}><Spinner center /></Screen>
   if (!a) return <Screen title="상담 카드" back="/animals"><div className="empty">개체를 찾을 수 없어요</div></Screen>
 
   const data = buildConsult({ label: `${nm(a)} ${a.code}`, weights: k.ws(a.id), feeds: k.fs(a.id), logs, visits, today: T })
 
   const save = async () => {
+    if (busy) return
     setBusy(true)
     try {
       const blob = await consultPng(data)
@@ -167,12 +196,14 @@ export function ConsultPage() {
           <div>
             <div className="label">Q&A에 함께 올릴 증상 사진 (선택한 사진만 공개돼요)</div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {recentPhotos.map((p) => {
+              {recentPhotos.map((p, i) => {
                 const on = pick.includes(p)
                 return (
                   <button
                     type="button"
                     key={p}
+                    aria-label={`증상 사진 ${i + 1}`}
+                    aria-pressed={on}
                     onClick={() => setPick((s) => (on ? s.filter((x) => x !== p) : s.length < 3 ? [...s, p] : s))}
                     style={{ position: 'relative', width: 72, height: 72, borderRadius: 10, overflow: 'hidden', border: `3px solid ${on ? 'var(--blue)' : 'transparent'}` }}
                   >

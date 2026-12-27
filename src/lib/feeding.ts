@@ -23,8 +23,12 @@ export type Feeding = {
 export type FeedSummary = { last: Feeding | null; daysSince: number | null; refuseStreak: number; overdue: boolean }
 
 // 연속 거부: 가장 최근 '먹음·일부' 이후의 '거부' 수 ('확인 못함'은 끊지도 세지도 않는다)
-export function feedSummary(list: Feeding[], everyDays: number | null, today: string): FeedSummary {
-  if (!list.length) return { last: null, daysSince: null, refuseStreak: 0, overdue: everyDays != null }
+// 기록이 하나도 없으면 등록한 날(startOn)부터 주기를 센다 (서버의 하루 점검과 같은 기준)
+export function feedSummary(list: Feeding[], everyDays: number | null, today: string, startOn?: string): FeedSummary {
+  if (!list.length) {
+    const overdue = everyDays != null && (!startOn || gap(startOn, today) > everyDays)
+    return { last: null, daysSince: null, refuseStreak: 0, overdue }
+  }
   const sorted = [...list].sort((a, b) => (a.fed_on === b.fed_on ? a.id - b.id : a.fed_on < b.fed_on ? -1 : 1))
   const last = sorted[sorted.length - 1]
   let refuseStreak = 0

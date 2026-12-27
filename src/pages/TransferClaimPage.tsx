@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
-import { useRefresh } from '../data/keeper'
+import { useAnimals, useRefresh, type Origin } from '../data/keeper'
 import { yd } from '../lib/date'
 import { nm, sexLbl } from '../lib/format'
 import { errMsg, supabase } from '../lib/supabase'
@@ -19,6 +19,8 @@ type Preview = {
   mine: boolean
   state: 'open' | 'claimed' | 'canceled' | 'expired'
   expires_at: string
+  // 이 코드로 내가 이미 받은 개체 (예전 서버 응답에는 없다)
+  my_animal_id?: string | null
 }
 
 const STATE_MSG = {
@@ -39,6 +41,7 @@ export default function TransferClaimPage() {
   const [submitted, setSubmitted] = useState(clean(sp.get('code') ?? ''))
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const lock = useRef(false)
 
   const pq = useQuery({
     queryKey: ['transfer-preview', submitted],
@@ -51,6 +54,9 @@ export default function TransferClaimPage() {
     },
   })
   const pv = submitted.length === 8 ? pq.data : undefined
+  // 이 코드로 내가 이미 받은 개체
+  const mine = useAnimals().data?.find((x) => pv && (x.origin as Origin | null)?.transfer_code === pv.code)
+  const got = pv?.my_animal_id ?? mine?.id
 
   const check = () => {
     const v = clean(code)
@@ -61,16 +67,21 @@ export default function TransferClaimPage() {
   }
 
   const claim = async () => {
-    if (!pv) return
+    if (!pv || lock.current) return
+    lock.current = true
     setBusy(true)
+    setErr('')
     const { data, error } = await supabase.rpc('claim_transfer', { p_code: pv.code })
-    if (error || !data) {
+    // 받기는 끝났는데 응답만 끊겼을 수 있다. 실패로 나오면 이 코드로 받은 개체가 있는지 먼저 본다
+    const id = data ?? (await supabase.from('animals').select('id').eq('origin->>transfer_code', pv.code).maybeSingle()).data?.id
+    if (!id) {
+      lock.current = false
       setBusy(false)
       return setErr(errMsg(error, '개체를 받지 못했어요'))
     }
-    await refresh('animals', 'weights', 'transfers')
+    await refresh('animals', 'weights', 'feedings', 'transfers', 'notifications')
     ui.toast(`${pv.animal.code} 개체를 받았어요`)
-    nav(`/animals/${data}`, { replace: true })
+    nav(`/animals/${id}`, { replace: true })
   }
 
   const a = pv?.animal
@@ -79,7 +90,7 @@ export default function TransferClaimPage() {
     <Screen title="분양 받기" back="/more">
       <div className="page">
         <div className="hint" style={{ fontSize: 13 }}>
-          분양해 준 사육자에게 받은 <b>분양 코드 8자리</b>를 입력하거나, QR 스캔에서 분양 QR을 찍으세요. 체중·혈통·산란 기록이 내 계정에 같은 ID로 복사돼요.
+          분양해 준 사육자에게 받은 <b>분양 코드 8자리</b>를 입력하거나, QR 스캔에서 분양 QR을 찍으세요. 체중·급여·혈통·산란 기록이 내 계정에 같은 ID로 복사돼요.
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <input
@@ -93,12 +104,13 @@ export default function TransferClaimPage() {
             }}
             onKeyDown={(e) => e.key === 'Enter' && check()}
             placeholder="ABCD-2345"
+            aria-label="분양 코드"
           />
           <button type="button" className="btn btn-primary" style={{ width: 76, height: 46, fontSize: 14, flex: 'none' }} onClick={check}>
             확인
           </button>
         </div>
-        {shownErr && <div className="err">{shownErr}</div>}
+        {shownErr && <div className="err" role="alert">{shownErr}</div>}
         {pq.isFetching && !pv && <Spinner center />}
 
         {pv && a && (
@@ -122,6 +134,13 @@ export default function TransferClaimPage() {
             </div>
             {pv.mine ? (
               <div className="err">내가 만든 분양 코드예요 — 받는 사람에게 코드를 전달해 주세요</div>
+            ) : pv.state === 'claimed' && got ? (
+              <>
+                <div className="hint">이미 내 개체로 받았어요</div>
+                <button type="button" className="btn btn-primary" onClick={() => nav(`/animals/${got}`, { replace: true })}>
+                  받은 개체 보기
+                </button>
+              </>
             ) : pv.state !== 'open' ? (
               <div className="err">{STATE_MSG[pv.state]}</div>
             ) : (

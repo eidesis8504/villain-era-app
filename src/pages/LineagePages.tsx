@@ -13,7 +13,7 @@ export function LineagePage() {
   const [partner, setPartner] = useState('')
   const a = k.A(id)
 
-  if (k.error) return <Screen title="혈통" back="/lineage"><ErrorBox error={k.error} /></Screen>
+  if (k.error) return <Screen title="혈통" back="/lineage"><ErrorBox error={k.error} onRetry={k.retry} /></Screen>
   if (k.loading || (k.fetching && !a)) return <Screen title="혈통" back="/lineage"><Spinner center /></Screen>
   if (!a) return <Screen title="혈통" back="/lineage"><div className="empty">개체를 찾을 수 없어요</div></Screen>
 
@@ -22,9 +22,12 @@ export function LineagePage() {
   const node = (pid: string | null | undefined, role: string, big?: boolean) => {
     const x = k.A(pid)
     return (
-      <div
+      <button
+        type="button"
         key={role}
-        onClick={() => x && nav(`/animals/${x.id}/lineage`, { replace: true })}
+        disabled={!x}
+        data-test="lineage-node"
+        onClick={() => x && nav(`/animals/${x.id}/lineage`)}
         style={{
           border: `1px ${x ? 'solid' : 'dashed'} ${x ? 'var(--line)' : '#CFCAC0'}`,
           borderRadius: 10,
@@ -32,6 +35,12 @@ export function LineagePage() {
           background: '#fff',
           cursor: x ? 'pointer' : 'default',
           minWidth: 0,
+          textAlign: 'left',
+          // 버튼은 글을 세로 가운데로 모으므로 위에서부터 쌓는다
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'stretch',
+          justifyContent: 'flex-start',
         }}
       >
         <div style={{ fontSize: big ? 11 : 10, color: 'var(--muted)' }}>{role}</div>
@@ -41,7 +50,7 @@ export function LineagePage() {
         <div className="mono" style={{ fontSize: big ? 11 : 10, color: 'var(--muted)', overflowWrap: 'anywhere' }}>
           {x?.code ?? ''}
         </div>
-      </div>
+      </button>
     )
   }
   const opp = a.sex === 'F' ? 'M' : a.sex === 'M' ? 'F' : null
@@ -77,16 +86,18 @@ export function LineagePage() {
 
         <div>
           <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>후손</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 6, margin: '-10px 0' }}>
             {kids.map((x) => (
               <button
                 type="button"
                 key={x.id}
                 className="mono"
                 onClick={() => nav(`/animals/${x.id}`)}
-                style={{ fontWeight: 500, fontSize: 12, color: 'var(--sub)', background: 'var(--surface)', padding: '5px 9px', borderRadius: 6 }}
+                style={{ padding: '10px 0' }}
               >
-                {x.code} {nm(x)}
+                <span style={{ display: 'block', fontWeight: 500, fontSize: 12, color: 'var(--sub)', background: 'var(--surface)', padding: '5px 9px', borderRadius: 6 }}>
+                  {x.code} {nm(x)}
+                </span>
               </button>
             ))}
           </div>
@@ -97,7 +108,7 @@ export function LineagePage() {
           <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>
             페어링 검사 <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--muted)' }}>COI {k.coiLimit}% 초과 시 차단</span>
           </div>
-          <select className="input" value={pid} onChange={(e) => setPartner(e.target.value)} disabled={a.sex === 'U'}>
+          <select className="input" aria-label="페어링을 검사할 상대 개체" value={pid} onChange={(e) => setPartner(e.target.value)} disabled={a.sex === 'U'}>
             <option value="">{a.sex === 'U' ? '성별 미구분 개체는 페어링 검사 불가' : '상대 개체 선택'}</option>
             {parts.map((x) => (
               <option key={x.id} value={x.id}>
@@ -126,13 +137,13 @@ export function LineageHubPage() {
   return (
     <Screen title="혈통 관리" back="/">
       {k.error ? (
-        <ErrorBox error={k.error} />
+        <ErrorBox error={k.error} onRetry={k.retry} />
       ) : (
         <div className="page">
           <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ fontSize: 15, fontWeight: 600 }}>페어링 검사</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <select className="input" style={{ padding: '0 8px', fontSize: 13 }} value={m} onChange={(e) => setM(e.target.value)}>
+              <select className="input" style={{ padding: '0 8px', fontSize: 13 }} aria-label="수컷" value={m} onChange={(e) => setM(e.target.value)}>
                 <option value="">수컷 선택</option>
                 {k.animals
                   .filter((x) => x.sex === 'M')
@@ -142,7 +153,7 @@ export function LineageHubPage() {
                     </option>
                   ))}
               </select>
-              <select className="input" style={{ padding: '0 8px', fontSize: 13 }} value={f} onChange={(e) => setF(e.target.value)}>
+              <select className="input" style={{ padding: '0 8px', fontSize: 13 }} aria-label="암컷" value={f} onChange={(e) => setF(e.target.value)}>
                 <option value="">암컷 선택</option>
                 {k.animals
                   .filter((x) => x.sex === 'F')
@@ -167,7 +178,13 @@ export function LineageHubPage() {
                 .map((x) => {
                   const v = k.lineage.F(x.id) * 100
                   return (
-                    <div key={x.id} className="list-row" onClick={() => nav(`/animals/${x.id}/lineage`)} style={{ padding: '11px 0' }}>
+                    <button
+                      type="button"
+                      key={x.id}
+                      className="list-row"
+                      onClick={() => nav(`/animals/${x.id}/lineage`)}
+                      style={{ padding: '11px 0', fontSize: 'inherit' }}
+                    >
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <span style={{ fontSize: 14, fontWeight: 600 }}>{nm(x)}</span>{' '}
                         <span className="code" style={{ fontSize: 11, color: 'var(--muted)' }}>
@@ -184,7 +201,7 @@ export function LineageHubPage() {
                         {v.toFixed(2)}%
                       </span>
                       <ChevronRight size={18} className="chev" />
-                    </div>
+                    </button>
                   )
                 })}
               {!k.animals.length && <div style={{ padding: '18px 0', fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>등록된 개체가 없어요</div>}

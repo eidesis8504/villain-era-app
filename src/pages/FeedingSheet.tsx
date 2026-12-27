@@ -3,12 +3,13 @@ import { useState } from 'react'
 import { useUI } from '../app/ui'
 import { useRefresh, type Animal, type Keeper } from '../data/keeper'
 import { addD, today, yd } from '../lib/date'
-import { FEED_RESULT_LABEL, FEED_RESULTS, REFUSE_ALERT, type Feeding, type FeedResult } from '../lib/feeding'
+import { dateErr } from '../lib/dateErr'
+import { FEED_RESULT_LABEL, FEED_RESULTS, feedSummary, REFUSE_ALERT, type Feeding, type FeedResult } from '../lib/feeding'
 import { nm } from '../lib/format'
 import { defaultFood, foodChoices, getFoodPreset, presetFor } from '../lib/products'
 import { spInfo, spOf } from '../lib/species'
 import { errMsg, supabase } from '../lib/supabase'
-import { Chips, Seg, Sheet } from '../ui/kit'
+import { Chips, Field, Seg, Sheet } from '../ui/kit'
 
 export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: Animal; edit?: Feeding | null; onClose: () => void }) {
   const ui = useUI()
@@ -25,10 +26,14 @@ export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: 
   const [note, setNote] = useState(edit?.note ?? '')
   const [busy, setBusy] = useState(false)
   const [cfmDel, setCfmDel] = useState(false)
+  // 1년보다 오래된 기록도 날짜를 그대로 두면 고칠 수 있다
+  const min = addD(today(), -365)
+  const dErr = dateErr(date, today(), date === edit?.fed_on ? undefined : min)
   const foods = foodChoices(spOf(animal), sp.feed.foods, preset, lastFood)
 
   const save = async () => {
-    if (busy || !date) return
+    if (busy) return
+    if (dErr) return ui.toast(dErr, 'warn')
     setBusy(true)
     const rec = { fed_on: date, result, food: food.trim().slice(0, 30), amount: amount.trim().slice(0, 20), note: note.trim().slice(0, 100) }
     const { error } = edit
@@ -40,7 +45,9 @@ export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: 
     }
     await refresh('feedings', 'notifications')
     if (!edit && result === 'refused') {
-      const streak = k.feedSum(animal.id).refuseStreak + 1
+      // 지난 날짜로 적었으면 그 뒤에 먹은 기록이 있는지까지 보고 센다
+      const added: Feeding = { ...rec, id: Number.MAX_SAFE_INTEGER, animal_id: animal.id }
+      const streak = feedSummary([...history, added], null, today()).refuseStreak
       if (streak >= REFUSE_ALERT - 1) {
         ui.toast(`${nm(animal)} 연속 ${streak}회 거부 · 체중과 건강 상태를 함께 확인해 보세요`, 'warn')
         return onClose()
@@ -67,42 +74,37 @@ export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: 
   return (
     <Sheet title={`${edit ? '급여 수정' : '급여 기록'} · ${nm(animal)}`} onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div>
-          <div className="label">결과</div>
+        <Field label="결과">
           <Seg testId="feed-result" height={46} items={FEED_RESULTS.map((r) => [r, FEED_RESULT_LABEL[r]] as const)} value={result} onChange={setResult} />
           {sp.feed.defaultResult === 'unknown' && (
             <div className="hint" style={{ marginTop: 6 }}>
               사료형 먹이는 먹었는지 바로 알기 어려워 ‘확인 못함’이 기본이에요
             </div>
           )}
-        </div>
-        <div>
-          <div className="label">먹이</div>
+        </Field>
+        <Field label="먹이">
           <Chips wrap small items={foods.map((x) => [x, x] as const)} value={food} onChange={(x) => setFood(food === x ? '' : x)} />
-          <input className="input" style={{ marginTop: 8 }} value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder="직접 입력 · 선택" />
-        </div>
+          <input className="input" aria-label="먹이 직접 입력" style={{ marginTop: 8 }} value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder="직접 입력 · 선택" />
+        </Field>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <div>
-            <div className="label">날짜</div>
+          <Field label="날짜" error={dErr}>
             <input
               type="date"
-              className="input mono"
+              className={`input mono${dErr ? ' bad' : ''}`}
               style={{ padding: '0 10px', fontSize: 14 }}
               value={date}
-              min={addD(today(), -365)}
+              min={min}
               max={today()}
               onChange={(e) => setDate(e.target.value)}
             />
-          </div>
-          <div>
-            <div className="label">양 · 선택</div>
+          </Field>
+          <Field label="양 · 선택">
             <input className="input" value={amount} maxLength={20} onChange={(e) => setAmount(e.target.value)} placeholder="예: 3마리, 1스푼" />
-          </div>
+          </Field>
         </div>
-        <div>
-          <div className="label">메모 · 선택</div>
+        <Field label="메모 · 선택">
           <input className="input" value={note} maxLength={100} onChange={(e) => setNote(e.target.value)} placeholder="예: 탈피 직후" />
-        </div>
+        </Field>
         <div style={{ display: 'flex', gap: 8 }}>
           {edit && (
             <button

@@ -12,7 +12,7 @@ export function useMatings() {
     enabled: !!uid,
     queryFn: () =>
       fetchAll((f, t) =>
-        supabase.from('matings').select('id, female_id, male_id, paired_on, locked, note').order('paired_on').range(f, t),
+        supabase.from('matings').select('id, female_id, male_id, paired_on, locked, note').order('paired_on').order('id').range(f, t),
       ) as Promise<Mating[]>,
   })
 }

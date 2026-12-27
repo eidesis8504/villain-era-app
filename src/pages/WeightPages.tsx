@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { ChevronRight, Plus } from 'lucide-react'
 import { Screen } from '../app/Screen'
+import { useToday } from '../app/useToday'
 import { useKeeper, type Animal, type Weight } from '../data/keeper'
-import { gap, today, yd } from '../lib/date'
+import { gap, yd } from '../lib/date'
 import { fd, fw, nm } from '../lib/format'
 import { ErrorBox, Spinner } from '../ui/kit'
 import { FeedStrip } from './FeedStrip'
@@ -15,7 +16,7 @@ export function WeightPage() {
   const [sheet, setSheet] = useState<{ edit: Weight | null } | null>(null)
   const a = k.A(id)
 
-  if (k.error) return <Screen title="체중" back="/weights"><ErrorBox error={k.error} /></Screen>
+  if (k.error) return <Screen title="체중" back="/weights"><ErrorBox error={k.error} onRetry={k.retry} /></Screen>
   if (k.loading || (k.fetching && !a)) return <Screen title="체중" back="/weights"><Spinner center /></Screen>
   if (!a) return <Screen title="체중" back="/weights"><div className="empty">개체를 찾을 수 없어요</div></Screen>
 
@@ -24,6 +25,7 @@ export function WeightPage() {
   const gs = w.map((x) => x.grams)
   const mx = gs.length ? Math.max(...gs) : 1
   const mn = gs.length ? Math.min(...gs) : 0
+  // hi·lo는 그래프를 그릴 때만 쓰는 여백이다. 글자로는 실제로 잰 값(mx·mn)을 보여 준다
   const pd = (mx - mn) * 0.12 || 1
   const hi = mx + pd
   const lo = Math.max(0, mn - pd)
@@ -73,7 +75,7 @@ export function WeightPage() {
         {w.length > 0 ? (
           <div className="card card-pad">
             <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted-2)' }}>
-              <span>{fw(hi)}</span>
+              <span>최고 {fw(mx)}</span>
               <span>{w.length}회 측정</span>
             </div>
             <div style={{ position: 'relative', height: 150, margin: '8px 6px 0' }}>
@@ -103,7 +105,7 @@ export function WeightPage() {
             </div>
             <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted-2)', marginTop: 8 }}>
               <span>{yd(w[0].measured_on)}</span>
-              <span>최저 {fw(lo)}</span>
+              <span>최저 {fw(mn)}</span>
               <span>{l ? yd(l.date) : ''}</span>
             </div>
             <div style={{ borderTop: '1px solid var(--line-soft)', marginTop: 12, paddingTop: 10 }}>
@@ -128,7 +130,8 @@ export function WeightPage() {
               const p = w[i - 1]
               const df = p ? Math.round((x.grams - p.grams) * 10) / 10 : null
               return (
-                <div
+                <button
+                  type="button"
                   key={x.id}
                   data-test="weight-row"
                   className="list-row mono"
@@ -141,7 +144,7 @@ export function WeightPage() {
                     {df === null ? '첫 측정' : fd(df) + (df < 0 ? ' ▼' : '')}
                   </span>
                   <ChevronRight size={18} className="chev" style={{ justifySelf: 'end' }} />
-                </div>
+                </button>
               )
             })}
           </div>
@@ -156,16 +159,16 @@ export function WeightAllPage() {
   const nav = useNavigate()
   const k = useKeeper()
   const [sheet, setSheet] = useState<Animal | null>(null)
-  const T = today()
+  const T = useToday()
   const items = k.owned.map((a) => {
     const l = k.lastW(a.id)
-    return { a, l, stale: !l || gap(l.date, T) > 14 }
+    return { a, l, stale: !l || gap(l.date, T) >= 14 }
   })
 
   return (
     <Screen title="체중 측정" back="/" wide>
       {k.error ? (
-        <ErrorBox error={k.error} />
+        <ErrorBox error={k.error} onRetry={k.retry} />
       ) : (
         <div className="page-grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,340px),1fr))', gap: 10 }}>
           {k.loading && (
@@ -174,43 +177,48 @@ export function WeightAllPage() {
             </div>
           )}
           {!k.loading && !items.length && <div className="span-all empty">등록된 개체가 없어요</div>}
-          <div className="span-all" style={{ fontSize: 13, color: 'var(--muted)' }}>
-            14일 이상 측정하지 않은 개체{' '}
-            <span className="mono" style={{ fontWeight: 600, color: 'var(--warn)' }}>
-              {items.filter((x) => x.stale).length}
-            </span>
-            마리
-          </div>
-          {items.map(({ a, l, stale }) => (
+          {!k.loading && (
+            <div className="span-all" style={{ fontSize: 13, color: 'var(--muted)' }}>
+              14일 이상 측정하지 않은 개체{' '}
+              <span className="mono" style={{ fontWeight: 600, color: 'var(--warn)' }}>
+                {items.filter((x) => x.stale).length}
+              </span>
+              마리
+            </div>
+          )}
+          {!k.loading && items.map(({ a, l, stale }) => (
             <div
               key={a.id}
               className="card"
               onClick={() => nav(`/animals/${a.id}/weight`)}
               style={{ display: 'flex', alignItems: 'center', gap: 12, borderRadius: 10, padding: '12px 14px', cursor: 'pointer' }}
             >
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 6, alignItems: 'baseline' }}>
-                  <span style={{ fontSize: 15, fontWeight: 600 }}>{nm(a)}</span>
-                  <span className="code" style={{ fontSize: 11, color: 'var(--muted)' }}>
-                    {a.code}
+              {/* 누르면 바깥 카드의 onClick이 받는다 (카드 어디를 눌러도 열린다) */}
+              <button type="button" style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left' }}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'flex', flexWrap: 'wrap', columnGap: 6, alignItems: 'baseline' }}>
+                    <span style={{ fontSize: 15, fontWeight: 600 }}>{nm(a)}</span>
+                    <span className="code" style={{ fontSize: 11, color: 'var(--muted)' }}>
+                      {a.code}
+                    </span>
+                    {stale && <span className="tag warn">측정 필요</span>}
                   </span>
-                  {stale && <span className="tag warn">측정 필요</span>}
-                </div>
-                <div className="mono" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-                  {l ? `${yd(l.date)} 측정 · ${gap(l.date, T)}일 전` : '측정 기록 없음'}
-                </div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div className="mono" style={{ fontWeight: 600, fontSize: 14 }}>
-                  {l ? fw(l.g) : '—'}
-                </div>
-                <div className="mono" style={{ fontWeight: 600, fontSize: 12, color: l && l.diff !== null && l.diff < 0 ? 'var(--warn)' : 'var(--sub)' }}>
-                  {l && l.diff !== null ? fd(l.diff) : ''}
-                </div>
-              </div>
+                  <span className="mono" style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                    {l ? `${yd(l.date)} 측정 · ${gap(l.date, T)}일 전` : '측정 기록 없음'}
+                  </span>
+                </span>
+                <span style={{ textAlign: 'right' }}>
+                  <span className="mono" style={{ display: 'block', fontWeight: 600, fontSize: 14 }}>
+                    {l ? fw(l.g) : '—'}
+                  </span>
+                  <span className="mono" style={{ display: 'block', fontWeight: 600, fontSize: 12, color: l && l.diff !== null && l.diff < 0 ? 'var(--warn)' : 'var(--sub)' }}>
+                    {l && l.diff !== null ? fd(l.diff) : ''}
+                  </span>
+                </span>
+              </button>
               <button
                 type="button"
-                aria-label="체중 기록"
+                aria-label={`${nm(a)} 체중 기록`}
                 onClick={(e) => {
                   e.stopPropagation()
                   setSheet(a)

@@ -4,7 +4,7 @@ import { useCallback, useMemo } from 'react'
 import { useAuth } from '../app/auth'
 import { useToday } from '../app/useToday'
 import type { Tables } from '../lib/database.types'
-import { addD } from '../lib/date'
+import { addD, isoDay } from '../lib/date'
 import { feedSummary, type Feeding } from '../lib/feeding'
 import { round1 } from '../lib/format'
 import { Lineage } from '../lib/lineage'
@@ -197,7 +197,10 @@ export function useKeeper() {
       return { date: l.measured_on, g: l.grams, diff: p ? round1(l.grams - p.grams) : null, prev: p }
     }
     const fs = (id: string) => fBy.get(id) ?? []
-    const feedSum = (id: string) => feedSummary(fs(id), byId.get(id)?.feed_every_days ?? null, T)
+    const feedSum = (id: string) => {
+      const a = byId.get(id)
+      return feedSummary(fs(id), a?.feed_every_days ?? null, T, a && isoDay(a.created_at))
+    }
     const hatched = (cl: Clutch) => hatchedBy.get(cl.id) ?? []
     const incub = (cl: Clutch) => Math.max(0, cl.fertile - hatched(cl).length - cl.dead)
     return {

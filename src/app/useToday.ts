@@ -11,4 +11,4 @@ function subscribe(cb: () => void) {
   }
 }
 
-export const useToday = () => useSyncExternalStore(subscribe, today)
+export const useToday = () => useSyncExternalStore(subscribe, today, today)

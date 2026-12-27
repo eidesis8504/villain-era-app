@@ -1,7 +1,12 @@
-// 상담 카드: 체중·급여·최근 30일 증상·최근 진료를 한 장으로. 커뮤니티 글 첨부와 이미지 저장에 같이 쓴다.
+// 상담 카드: 체중·급여·최근 30일과 진행 중인 증상·최근 진료를 한 장으로. 커뮤니티 글 첨부와 이미지 저장에 같이 쓴다.
 import { yd } from '../lib/date'
 import { HEALTH_NOTICE, LEVEL_LABEL, type HealthAttach } from '../lib/health'
 import { Sparkline } from '../ui/kit'
+
+const SYMPTOM_TITLE = '최근 30일 · 진행 중인 증상'
+// 카드에 적는 증상 수. 더 있으면 '외 N건'으로 알린다
+const MAX_SYMPTOMS = 6
+const moreOf = (n: number) => (n > MAX_SYMPTOMS ? `외 ${n - MAX_SYMPTOMS}건` : '')
 
 export function HealthCardView({ data, photoUrls = [] }: { data: Omit<HealthAttach, 'photos'>; photoUrls?: string[] }) {
   return (
@@ -33,9 +38,9 @@ export function HealthCardView({ data, photoUrls = [] }: { data: Omit<HealthAtta
         )}
       </div>
       <div style={{ fontSize: 13 }}>
-        <div style={{ color: 'var(--muted)', marginBottom: 2 }}>최근 30일 증상</div>
+        <div style={{ color: 'var(--muted)', marginBottom: 2 }}>{SYMPTOM_TITLE}</div>
         {data.symptoms.length ? (
-          data.symptoms.slice(0, 6).map((s, i) => (
+          data.symptoms.slice(0, MAX_SYMPTOMS).map((s, i) => (
             <div key={i}>
               <span className="mono">{yd(s.d)}</span> {s.area} · {LEVEL_LABEL[s.level as 1 | 2 | 3]}
               {s.note && <span style={{ color: 'var(--sub)' }}> — {s.note}</span>}
@@ -44,6 +49,7 @@ export function HealthCardView({ data, photoUrls = [] }: { data: Omit<HealthAtta
         ) : (
           <div>기록 없음</div>
         )}
+        {moreOf(data.symptoms.length) && <div style={{ color: 'var(--muted)' }}>{moreOf(data.symptoms.length)}</div>}
       </div>
       <div style={{ fontSize: 13 }}>
         <span style={{ color: 'var(--muted)' }}>최근 진료 </span>
@@ -78,11 +84,12 @@ export async function consultPng(data: Omit<HealthAttach, 'photos'>): Promise<Bl
     data.refuseStreak >= 3 ? '#B4540A' : '#16181D',
     24,
   )
-  add('최근 30일 증상', sans(600, 32), '#3D4148', 12)
+  add(SYMPTOM_TITLE, sans(600, 32), '#3D4148', 12)
   if (data.symptoms.length) {
-    for (const s of data.symptoms.slice(0, 6)) {
+    for (const s of data.symptoms.slice(0, MAX_SYMPTOMS)) {
       add(`${yd(s.d)}  ${s.area} · ${LEVEL_LABEL[s.level as 1 | 2 | 3]}${s.note ? ' — ' + s.note : ''}`, sans(400, 30), '#16181D', 10)
     }
+    if (moreOf(data.symptoms.length)) add(moreOf(data.symptoms.length), sans(400, 30), '#6B6F76', 10)
   } else add('기록 없음', sans(400, 30), '#16181D', 10)
   add(
     '최근 진료  ' + (data.vet ? `${yd(data.vet.d)} ${data.vet.clinic || '병원'}${data.vet.diagnosis ? ' · ' + data.vet.diagnosis : ''}` : '없음'),

@@ -8,6 +8,12 @@
 [build.environment]
   NODE_VERSION = "24"
 
+# 배포 뒤 없어진 옛 파일을 찾으면 첫 화면 대신 '없음(404)'으로 답한다 (예전 화면이 새 버전을 다시 받게)
+[[redirects]]
+  from = "/assets/*"
+  to = "/index.html"
+  status = 404
+
 # SPA: 모든 경로를 index.html로
 [[redirects]]
   from = "/*"

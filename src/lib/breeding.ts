@@ -35,9 +35,25 @@ export const layExpected = (species: string, gravidOn: string) => addD(gravidOn,
 
 export const hatchDday = (expectedFrom: string | null, today: string) => (expectedFrom ? gap(today, expectedFrom) : null)
 
+// 부화 예정 날짜 옆에 붙이는 말
+export function hatchNote(from: string | null, to: string | null, today: string) {
+  const d = hatchDday(from, today)
+  if (from === null || d === null) return ''
+  if (d > 0) return ` (D-${d})`
+  if (d === 0) return ' (오늘부터)'
+  const late = gap(to ?? from, today)
+  return late > 0 ? ` (예정일 ${late}일 지남)` : ' (예정 범위 안)'
+}
+
+// 그라비드 확인 뒤 아직 산란하지 않았는지. 산란하면 그 기록은 끝난 것이다 (서버의 산란 예정 알림과 같은 기준)
+export function gravidOpen(b: { female_id: string; gravid_on: string | null } | null | undefined, clutches: { dam_id: string; laid_on: string }[]) {
+  const g = b?.gravid_on
+  return !!g && !clutches.some((c) => c.dam_id === b.female_id && c.laid_on >= g)
+}
+
 type ClutchLike = { id: string; seq: number; laid_on: string; eggs: number; fertile: number; dead: number }
 type Kid = { id: string; code: string; hatch_date: string | null }
-export type BreedEvent = { date: string; kind: 'mating' | 'gravid' | 'lay' | 'egg' | 'hatch'; title: string; sub: string }
+export type BreedEvent = { date: string; kind: 'mating' | 'gravid' | 'lay' | 'egg' | 'hatch'; title: string; sub: string; photo?: string | null }
 
 const ORDER: Record<BreedEvent['kind'], number> = { hatch: 5, egg: 4, lay: 3, gravid: 2, mating: 1 }
 
@@ -69,7 +85,7 @@ export function breedTimeline(args: {
   for (const e of args.eggChecks) {
     const seq = seqOf.get(e.clutch_id)
     if (seq === undefined) continue
-    ev.push({ date: e.checked_on, kind: 'egg', title: `${seq}차 알 ${EGG_STATUS_LABEL[e.status]} ${e.count}개`, sub: e.note })
+    ev.push({ date: e.checked_on, kind: 'egg', title: `${seq}차 알 ${EGG_STATUS_LABEL[e.status]} ${e.count}개`, sub: e.note, photo: e.photo_path })
   }
   return ev.sort((x, y) => (x.date === y.date ? ORDER[y.kind] - ORDER[x.kind] : x.date < y.date ? 1 : -1))
 }

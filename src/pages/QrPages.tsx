@@ -4,7 +4,7 @@ import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
 import { useKeeper } from '../data/keeper'
 import { nm, sexLbl } from '../lib/format'
-import { animalQrText, downloadBlob, labelCanvas, qrMatrix } from '../lib/qr'
+import { animalQrText, downloadBlob, labelCanvas, labelPrintHtml, qrMatrix } from '../lib/qr'
 import { ErrorBox, QrGrid, Spinner } from '../ui/kit'
 
 export function QrPage() {
@@ -14,8 +14,8 @@ export function QrPage() {
   const k = useKeeper()
   const a = k.A(id)
 
-  if (k.error) return <Screen title="QR 라벨" back="/animals"><ErrorBox error={k.error} /></Screen>
-  if (k.loading || (k.fetching && !a)) return <Screen title="QR 라벨" back="/animals"><Spinner center /></Screen>
+  if (!a && k.error) return <Screen title="QR 라벨" back="/animals"><ErrorBox error={k.error} onRetry={k.retry} /></Screen>
+  if (!a && (k.loading || k.fetching)) return <Screen title="QR 라벨" back="/animals"><Spinner center /></Screen>
   if (!a) return <Screen title="QR 라벨" back="/animals"><div className="empty">개체를 찾을 수 없어요</div></Screen>
 
   const { n, cells } = qrMatrix(animalQrText(a.code))
@@ -33,9 +33,7 @@ export function QrPage() {
     const url = labelCanvas(a, parents).toDataURL('image/png')
     const w = window.open('', '_blank')
     if (!w) return ui.toast('팝업이 차단됐어요 — 이미지 저장 후 인쇄해 주세요', 'warn')
-    w.document.write(
-      `<title>${a.code} 라벨</title><img src="${url}" style="width:64mm" onload="setTimeout(function(){print()},300)">`,
-    )
+    w.document.write(labelPrintHtml(`${a.code} 라벨`, url))
     w.document.close()
   }
 
@@ -86,8 +84,9 @@ export function AnimalByCode() {
   const k = useKeeper()
   const c = decodeURIComponent(code).toUpperCase()
   const a = k.byCode.get(c)
-  if (k.loading || (k.fetching && !a)) return <Screen title="개체 찾기" back="/animals"><Spinner center /></Screen>
   if (a) return <Navigate to={`/animals/${a.id}`} replace />
+  if (k.error) return <Screen title="개체 찾기" back="/animals"><ErrorBox error={k.error} onRetry={k.retry} /></Screen>
+  if (k.loading || k.fetching) return <Screen title="개체 찾기" back="/animals"><Spinner center /></Screen>
   return (
     <Screen title="개체 찾기" back="/animals">
       <div className="empty-card" style={{ margin: 18 }}>

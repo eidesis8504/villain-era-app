@@ -25,7 +25,7 @@ function Parent({ label, n }: { label: string; n: ResumeNode | null }) {
 
 export function ResumeView({ r, today, photoUrl }: { r: Resume; today: string; photoUrl: string }) {
   const a = r.animal
-  const w = resumeWeight(r.weights)
+  const w = resumeWeight(r.weights, r.weight_count, r.weight_first)
   const f = resumeFeeding(r.feedings, today)
   return (
     <div className="resume" data-test="resume">
@@ -120,7 +120,7 @@ export function ResumeView({ r, today, photoUrl }: { r: Resume; today: string; p
             <li key={t}>{t}</li>
           ))}
         </ul>
-        <a href={WIMS_URL} target="_blank" rel="noreferrer">
+        <a href={WIMS_URL} target="_blank" rel="noreferrer" style={{ padding: '12px 0', margin: '-12px 0 -6px' }}>
           야생동물종합관리시스템 열기
         </a>
         <p className="resume-sub">이 링크를 만든 날 {yd(r.shared_at)}</p>

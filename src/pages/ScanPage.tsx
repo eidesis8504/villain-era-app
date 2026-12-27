@@ -4,11 +4,19 @@ import { useNavigate } from 'react-router'
 import { ChevronRight } from 'lucide-react'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
-import { useKeeper } from '../data/keeper'
+import { useKeeper, type Keeper } from '../data/keeper'
 import { nm } from '../lib/format'
 import { parseScan } from '../lib/qr'
 
 type Cam = { st: 'off' | 'wait' | 'on' | 'err'; msg: string }
+
+// 목록에서 못 찾았을 때: 아직 못 받은 목록을 '없는 개체'라고 하지 않는다
+function notFound(k: Keeper, msg: string) {
+  if (k.loading) return '개체 목록을 불러오는 중이에요 · 잠시 후 다시 해 주세요'
+  if (!k.error) return msg
+  k.retry()
+  return '개체 목록을 불러오지 못했어요 · 연결을 확인하고 다시 해 주세요'
+}
 
 export default function ScanPage() {
   const nav = useNavigate()
@@ -49,6 +57,11 @@ export default function ScanPage() {
         nav(`/transfer?code=${r.code}`)
         return true
       }
+      if (r?.kind === 'resume' || r?.kind === 'product') {
+        stop()
+        nav(r.kind === 'resume' ? `/r/${r.token}` : `/p/${r.slug}`)
+        return true
+      }
       if (r?.kind === 'animal') {
         const a = kRef.current.byCode.get(r.code)
         if (a) {
@@ -58,7 +71,7 @@ export default function ScanPage() {
           nav(`/animals/${a.id}`)
           return true
         }
-        setErr(`인식한 코드: ${r.code} — 내 목록에 없는 개체예요`)
+        setErr(notFound(kRef.current, `인식한 코드: ${r.code} · 내 목록에 없는 개체예요`))
         return false
       }
       setErr(`인식한 코드: ${text.slice(0, 40)} — VILLAIN ERA 라벨이 아니에요`)
@@ -122,7 +135,7 @@ export default function ScanPage() {
     else if (/^[A-Z0-9]{10}$/.test(v)) v = 'VE-' + v
     if (!v) return setErr('ID를 입력해 주세요')
     const a = k.byCode.get(v)
-    if (!a) return setErr(`${v} — 등록된 개체가 없어요`)
+    if (!a) return setErr(notFound(k, `${v} · 등록된 개체가 없어요`))
     setManual('')
     setErr('')
     nav(`/animals/${a.id}`)
@@ -194,13 +207,14 @@ export default function ScanPage() {
               }}
               onKeyDown={(e) => e.key === 'Enter' && lookup()}
               placeholder="예: VE-7K2Q9X4M1B"
+              aria-label="ID 직접 입력"
             />
             <button type="button" className="btn btn-primary" style={{ width: 76, height: 46, fontSize: 14, flex: 'none' }} onClick={lookup}>
               조회
             </button>
           </div>
           {err && (
-            <div className="err" style={{ marginTop: 6 }}>
+            <div className="err" role="alert" style={{ marginTop: 6 }}>
               {err}
             </div>
           )}
@@ -217,7 +231,7 @@ export default function ScanPage() {
                   type="button"
                   key={a.id}
                   onClick={() => nav(`/animals/${a.id}`)}
-                  style={{ fontSize: 13, fontWeight: 500, padding: '7px 10px', borderRadius: 6, background: 'var(--surface)' }}
+                  style={{ fontSize: 13, fontWeight: 500, minHeight: 44, padding: '7px 10px', borderRadius: 6, background: 'var(--surface)' }}
                 >
                   <span className="code" style={{ fontSize: 11, color: 'var(--muted)' }}>
                     {a.code}

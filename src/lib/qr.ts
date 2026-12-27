@@ -2,6 +2,7 @@
 import qrcode from 'qrcode-generator'
 import { nm, sexLbl } from './format'
 import { appOrigin } from './native'
+import { productOf } from './products'
 
 export function qrMatrix(text: string) {
   const q = qrcode(0, 'M')
@@ -22,11 +23,21 @@ export function isTransferLink(pathname: string, search: string): boolean {
   return /^\/transfer\/?$/.test(pathname) && /[?&]code=[A-Za-z0-9]{8}(&|$)/.test(search)
 }
 
-// 스캔한 문자열 → 개체 ID 또는 분양 코드
-export function parseScan(text: string): { kind: 'animal'; code: string } | { kind: 'transfer'; code: string } | null {
+export type Scan =
+  | { kind: 'animal'; code: string }
+  | { kind: 'transfer'; code: string }
+  | { kind: 'resume'; token: string }
+  | { kind: 'product'; slug: string }
+
+// 스캔한 문자열 → 개체 ID, 분양 코드, 분양 이력서, 제품
+export function parseScan(text: string): Scan | null {
   const t = text.trim()
   const tr = /[?&]code=([A-Z0-9]{8})/i.exec(t)
   if (tr && /\/transfer/.test(t)) return { kind: 'transfer', code: tr[1].toUpperCase() }
+  const resume = /\/r\/([A-Z0-9]{16})(?![A-Z0-9])/i.exec(t)
+  if (resume) return { kind: 'resume', token: resume[1].toUpperCase() }
+  const product = productOf(/\/p\/([a-z0-9-]+)/i.exec(t)?.[1])
+  if (product) return { kind: 'product', slug: product.slug }
   const path = /\/a\/([A-Z0-9-]+)/i.exec(t)
   if (path) return { kind: 'animal', code: decodeURIComponent(path[1]).toUpperCase() }
   const m = /VE-[A-Z0-9]+/i.exec(t)
@@ -34,12 +45,17 @@ export function parseScan(text: string): { kind: 'animal'; code: string } | { ki
   return null
 }
 
+// 인쇄 창: 종이와 그림을 모두 50 × 30 mm로 맞춘다
+export const labelPrintHtml = (title: string, src: string) =>
+  `<title>${title}</title><style>@page{size:50mm 30mm;margin:0}html,body{margin:0;height:30mm;overflow:hidden}img{display:block;width:50mm;height:30mm}</style>` +
+  `<img src="${src}" onload="setTimeout(function(){print()},300)">`
+
 type LabelAnimal = { code: string; name: string; sex: string; morph: string; hatch_date: string | null }
 
 export function labelCanvas(a: LabelAnimal, parents: { sire: string; dam: string }) {
   const { n, q } = qrMatrix(animalQrText(a.code))
   const W = 640
-  const H = 360
+  const H = 384 // 50 × 30 mm와 같은 비율
   const c = document.createElement('canvas')
   c.width = W
   c.height = H
@@ -48,6 +64,7 @@ export function labelCanvas(a: LabelAnimal, parents: { sire: string; dam: string
   const o = 40
   x.fillStyle = '#fff'
   x.fillRect(0, 0, W, H)
+  x.translate(0, 12)
   x.fillStyle = '#16181D'
   for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(o + (k + 2) * m, o + (r + 2) * m, m, m)
   const tx = o + (n + 4) * m + 24

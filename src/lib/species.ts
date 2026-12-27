@@ -11,7 +11,7 @@ export type SpeciesInfo = {
   morphPh: string
   morphDef: string
   morphs: string[]
-  feed: { everyDays: number; foods: string[]; defaultResult: FeedResult }
+  feed: { everyDays: number; defaultResult: FeedResult }
   // 인큐 온도 구간(오름차순, 해당 온도 이하인 첫 구간) · 그라비드 확인 후 산란까지 · 메이팅 후 첫 산란 · 재산란 간격
   breed: { incubation: { maxTemp: number; days: [number, number] }[]; gravidToLay: number; firstLayAfterMating: [number, number]; relay: [number, number] }
 }
@@ -26,7 +26,7 @@ export const SPECIES: Record<string, SpeciesInfo> = {
     morphPh: '예: 릴리화이트 할리퀸',
     morphDef: '노멀',
     morphs: ['노멀', '할리퀸', '익스트림 할리퀸', '핀스트라이프', '달마시안', '릴리화이트', '카푸치노', 'het 액산틱'],
-    feed: { everyDays: 2, foods: ['슈퍼푸드(CGD)', '귀뚜라미', '듀비아', '밀웜'], defaultResult: 'unknown' },
+    feed: { everyDays: 2, defaultResult: 'unknown' },
     breed: {
       incubation: [
         { maxTemp: 21.9, days: [90, 120] },
@@ -48,7 +48,7 @@ export const SPECIES: Record<string, SpeciesInfo> = {
     morphPh: '예: 파인섬',
     morphDef: '미정',
     morphs: ['GT(그랑테르)', '파인섬', '누아나', '헨켈리', '모로'],
-    feed: { everyDays: 3, foods: ['슈퍼푸드(CGD)', '귀뚜라미', '듀비아', '과일'], defaultResult: 'unknown' },
+    feed: { everyDays: 3, defaultResult: 'unknown' },
     breed: {
       incubation: [
         { maxTemp: 23.9, days: [90, 130] },
@@ -69,7 +69,7 @@ export const SPECIES: Record<string, SpeciesInfo> = {
     morphPh: '예: 아르헨티나 블랙앤화이트',
     morphDef: '미정',
     morphs: ['아르헨티나 블랙앤화이트', '레드', '블루', '알비노', '콜롬비안'],
-    feed: { everyDays: 2, foods: ['육류', '계란', '곤충', '과일·채소'], defaultResult: 'ate' },
+    feed: { everyDays: 2, defaultResult: 'ate' },
     breed: {
       incubation: [
         { maxTemp: 27.9, days: [70, 90] },

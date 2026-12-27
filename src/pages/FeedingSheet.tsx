@@ -6,10 +6,10 @@ import { addD, today, yd } from '../lib/date'
 import { dateErr } from '../lib/dateErr'
 import { FEED_RESULT_LABEL, FEED_RESULTS, feedSummary, REFUSE_ALERT, type Feeding, type FeedResult } from '../lib/feeding'
 import { nm } from '../lib/format'
-import { defaultFood, foodChoices, getFoodPreset, presetFor } from '../lib/products'
+import { defaultFood, getFoodPreset, presetFor } from '../lib/products'
 import { spInfo, spOf } from '../lib/species'
 import { errMsg, supabase } from '../lib/supabase'
-import { Chips, Field, Seg, Sheet } from '../ui/kit'
+import { Field, Seg, Sheet } from '../ui/kit'
 
 export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: Animal; edit?: Feeding | null; onClose: () => void }) {
   const ui = useUI()
@@ -29,7 +29,6 @@ export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: 
   // 1년보다 오래된 기록도 날짜를 그대로 두면 고칠 수 있다
   const min = addD(today(), -365)
   const dErr = dateErr(date, today(), date === edit?.fed_on ? undefined : min)
-  const foods = foodChoices(spOf(animal), sp.feed.foods, preset, lastFood)
 
   const save = async () => {
     if (busy) return
@@ -82,9 +81,8 @@ export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: 
             </div>
           )}
         </Field>
-        <Field label="먹이">
-          <Chips wrap small items={foods.map((x) => [x, x] as const)} value={food} onChange={(x) => setFood(food === x ? '' : x)} />
-          <input className="input" aria-label="먹이 직접 입력" style={{ marginTop: 8 }} value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder="직접 입력 · 선택" />
+        <Field label="먹이 · 선택">
+          <input className="input" data-test="feed-food" value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder="예: 슈퍼푸드, 귀뚜라미" />
         </Field>
         <div className="duo">
           <Field label="날짜" error={dErr}>

@@ -190,7 +190,7 @@ export default function Welcome() {
             <ProductInfo p={product} compact />
             {env.iosSafari && (
               <div className="note" data-test="welcome-product-ios">
-                <div>홈 화면 앱은 첫 화면부터 열려요. 그 앱에서 시작했다면 급여 기록의 먹이에서 ‘{product.food}’를 골라 주세요.</div>
+                <div>홈 화면 앱은 첫 화면부터 열려요. 그 앱에서 시작했다면 급여 기록의 먹이에 ‘{product.food}’를 적어 주세요.</div>
               </div>
             )}
           </>

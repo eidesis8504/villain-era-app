@@ -4,7 +4,7 @@ import { Bell, House, MessageCircle, MessagesSquare, PawPrint, Plus } from 'luci
 import { useChatUnread } from '../data/chat'
 import { useNotifications } from '../data/community'
 import { useChecks, useKeeper, useRefresh, useTodos } from '../data/keeper'
-import { gap, today } from '../lib/date'
+import { gap } from '../lib/date'
 import { supabase } from '../lib/supabase'
 import { todosOn } from '../lib/todo'
 import { trackOpen, trackView } from '../lib/track'
@@ -13,6 +13,7 @@ import { displayName, useAuth } from './auth'
 import { useViewport } from './layout'
 import { isThread, navRoot, type NavRoot } from './nav'
 import { QuickAddSheet } from './QuickAdd'
+import { useToday } from './useToday'
 import { useUI } from './ui'
 
 const NONE: never[] = []
@@ -22,8 +23,8 @@ function useSideCounts() {
   const todos = useTodos().data ?? NONE
   const checks = useChecks().data ?? NONE
   const notifs = useNotifications().data ?? NONE
+  const T = useToday()
   return useMemo(() => {
-    const T = today()
     const done = new Set(checks.filter((c) => c.day === T).map((c) => c.todo_id))
     return {
       owned: k.owned.length,
@@ -34,12 +35,12 @@ function useSideCounts() {
       }).length,
       stale: k.owned.filter((a) => {
         const l = k.lastW(a.id)
-        return !l || gap(l.date, T) > 14
+        return !l || gap(l.date, T) >= 14
       }).length,
       remain: todosOn(todos, T).filter((t) => !done.has(t.id)).length,
       unread: notifs.filter((n) => !n.read_at).length,
     }
-  }, [k, todos, checks, notifs])
+  }, [k, todos, checks, notifs, T])
 }
 
 function Sidebar() {
@@ -197,7 +198,6 @@ function NotificationWatcher() {
 
 export function AppShell() {
   const { desk } = useViewport()
-  const nav = useNavigate()
   const loc = useLocation()
 
   // 사용 흔적: 앱 열기(하루 1번, 다시 보일 때 날짜가 바뀌었으면 또) + 기록이 남지 않는 화면 보기
@@ -212,19 +212,6 @@ export function AppShell() {
   useEffect(() => {
     trackView(loc.pathname)
   }, [loc.pathname])
-
-  // 푸시 알림을 눌렀을 때 서비스워커가 보내는 이동 요청
-  useEffect(() => {
-    if (!('serviceWorker' in navigator)) return
-    const onMsg = (e: MessageEvent) => {
-      if (e.data?.type === 'navigate' && typeof e.data.url === 'string') {
-        const u = new URL(e.data.url)
-        if (u.origin === location.origin) nav(u.pathname + u.search)
-      }
-    }
-    navigator.serviceWorker.addEventListener('message', onMsg)
-    return () => navigator.serviceWorker.removeEventListener('message', onMsg)
-  }, [nav])
 
   return (
     <div className={`frame${desk ? ' desk' : ''}`}>

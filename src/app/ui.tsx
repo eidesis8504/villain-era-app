@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { KIND_LABEL } from '../data/community'
 import { useViewport } from './layout'
@@ -24,7 +25,8 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const showToast = useCallback((msg: string, tone: Tone = 'ok') => {
     window.clearTimeout(tt.current)
     setToast({ msg, tone })
-    tt.current = window.setTimeout(() => setToast(null), 2800)
+    // 주의 안내는 끝까지 읽을 수 있게 더 오래 둔다
+    tt.current = window.setTimeout(() => setToast(null), tone === 'warn' ? 5200 : 2800)
   }, [])
 
   const showBanner = useCallback((b: BannerData) => {
@@ -47,31 +49,34 @@ export function UIProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      {banner && (
-        <div
-          className={`banner${banner.on ? ' on' : ''}${desk ? ' desk' : ''}`}
-          onClick={() => {
-            setBanner(null)
-            if (banner.link) navigate(banner.link)
-          }}
-        >
-          <span className="ve-mark">VE</span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)' }}>
-              <span>VILLAIN ERA · {banner.kind && KIND_LABEL[banner.kind] ? `${KIND_LABEL[banner.kind]} 알림` : '알림'}</span>
-              <span>지금</span>
-            </div>
-            <div className="ellipsis" style={{ fontSize: 14, fontWeight: 600, marginTop: 2 }}>
-              {banner.title}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--sub)' }}>{banner.body}</div>
+      {/* 창(Sheet)이 열려 있어도 보이고 읽히도록 앱 화면 밖에 그린다 */}
+      {createPortal(
+        <>
+          {banner && (
+            <button
+              type="button"
+              className={`banner${banner.on ? ' on' : ''}${desk ? ' desk' : ''}`}
+              onClick={() => {
+                setBanner(null)
+                if (banner.link) navigate(banner.link)
+              }}
+            >
+              <span className="ve-mark">VE</span>
+              <span className="banner-body" role="status">
+                <span className="banner-top">
+                  <span>VILLAIN ERA · {banner.kind && KIND_LABEL[banner.kind] ? `${KIND_LABEL[banner.kind]} 알림` : '알림'}</span>
+                  <span>지금</span>
+                </span>
+                <span className="banner-t ellipsis">{banner.title}</span>
+                <span className="banner-b">{banner.body}</span>
+              </span>
+            </button>
+          )}
+          <div className={`toast-wrap${desk ? ' desk' : ''}`} role={toast?.tone === 'warn' ? 'alert' : 'status'}>
+            {toast && <div className={`toast${toast.tone === 'warn' ? ' warn' : ''}`}>{toast.msg}</div>}
           </div>
-        </div>
-      )}
-      {toast && (
-        <div className={`toast-wrap${desk ? ' desk' : ''}`}>
-          <div className={`toast${toast.tone === 'warn' ? ' warn' : ''}`}>{toast.msg}</div>
-        </div>
+        </>,
+        document.body,
       )}
     </Ctx.Provider>
   )

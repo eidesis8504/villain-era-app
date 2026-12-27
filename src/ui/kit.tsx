@@ -1,9 +1,11 @@
 // 프로토타입의 반복 UI 조각 (세그먼트·칩·토글·스테퍼·시트·페어링 카드 등)
-import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { cloneElement, isValidElement, useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Minus, Plus, X } from 'lucide-react'
+import { useGuard } from '../app/guard'
 import { useViewport } from '../app/layout'
 import type { PairInfo } from '../lib/lineage'
+import { errMsg } from '../lib/supabase'
 
 export function Seg<T extends string | number>({
   items,
@@ -11,20 +13,24 @@ export function Seg<T extends string | number>({
   onChange,
   height,
   testId,
+  label,
 }: {
   items: readonly (readonly [T, string])[]
   value: T
   onChange: (v: T) => void
   height?: number
   testId?: string
+  // 화면 읽기 기능이 읽는 묶음 이름
+  label?: string
 }) {
   return (
-    <div className="seg" data-test={testId}>
+    <div className="seg" data-test={testId} role="group" aria-label={label}>
       {items.map(([k, label]) => (
         <button
           type="button"
           key={String(k)}
           className={`seg-item${value === k ? ' on' : ''}`}
+          aria-pressed={value === k}
           style={{ height }}
           onClick={() => onChange(k)}
         >
@@ -43,6 +49,7 @@ export function Chips<T extends string | number>({
   small,
   tabs,
   style,
+  label,
 }: {
   items: readonly (readonly [T, string])[]
   value: T | T[]
@@ -52,15 +59,17 @@ export function Chips<T extends string | number>({
   // 목록을 거르는 글자 탭 모양 (밑줄)
   tabs?: boolean
   style?: CSSProperties
+  label?: string
 }) {
   const on = (k: T) => (Array.isArray(value) ? value.includes(k) : value === k)
   return (
-    <div className={`chips no-scrollbar${wrap ? ' wrap' : ''}${tabs ? ' tabs' : ''}`} style={style}>
+    <div className={`chips no-scrollbar${wrap ? ' wrap' : ''}${tabs ? ' tabs' : ''}`} style={style} role="group" aria-label={label}>
       {items.map(([k, label]) => (
         <button
           type="button"
           key={String(k)}
           className={`chip${small ? ' sm' : ''}${on(k) ? ' on' : ''}`}
+          aria-pressed={on(k)}
           onClick={() => onChange(k)}
         >
           {label}
@@ -107,15 +116,59 @@ export function Stepper({
   )
 }
 
-export function Field({ label, req, children, hint }: { label: ReactNode; req?: boolean; children: ReactNode; hint?: ReactNode }) {
+// 입력 칸과 이름표. 칸이 하나면 이름표를 눌러도 그 칸으로 가고, 여러 개를 묶은 칸이면 묶음 이름으로 읽힌다
+export function Field({
+  label,
+  req,
+  children,
+  hint,
+  error,
+}: {
+  label: ReactNode
+  req?: boolean
+  children: ReactNode
+  hint?: ReactNode
+  // 저장을 눌렀을 때 이 칸에 적을 까닭 (칸 아래에 보인다)
+  error?: ReactNode
+}) {
+  const id = useId()
+  const one =
+    isValidElement<{ id?: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }>(children) &&
+    ['input', 'select', 'textarea'].includes(String(children.type))
+  const text = (
+    <>
+      {label}
+      {req && <span className="req"> *</span>}
+    </>
+  )
+  const note = error ? (
+    <div className="field-err" id={`${id}-e`} role="alert">
+      {error}
+    </div>
+  ) : (
+    hint
+  )
+  if (!one) {
+    return (
+      <div role="group" aria-labelledby={id}>
+        <div className="label" id={id}>
+          {text}
+        </div>
+        {children}
+        {note}
+      </div>
+    )
+  }
   return (
     <div>
-      <div className="label">
-        {label}
-        {req && <span className="req"> *</span>}
-      </div>
-      {children}
-      {hint}
+      <label className="label" htmlFor={children.props.id ?? id}>
+        {text}
+      </label>
+      {cloneElement(children, {
+        id: children.props.id ?? id,
+        ...(error ? { 'aria-invalid': true, 'aria-describedby': `${id}-e` } : null),
+      })}
+      {note}
     </div>
   )
 }
@@ -157,17 +210,80 @@ export function Avatar({ name, url, size }: { name: string; url?: string | null;
   )
 }
 
+// 창이 열려 있는 동안 뒤 화면과 아래 창은 누르거나 읽을 수 없게 한다
+const sheets: HTMLElement[] = []
+function syncInert() {
+  const root = document.getElementById('root')
+  if (root) root.inert = sheets.length > 0
+  sheets.forEach((el, i) => {
+    el.inert = i < sheets.length - 1
+  })
+}
+
+// 안드로이드 뒤로 버튼 (아직 타입 정의에 없는 브라우저 기능)
+type Watcher = { onclose: (() => void) | null; destroy: () => void }
+const newWatcher = (): Watcher | null => {
+  const C = (window as unknown as { CloseWatcher?: new () => Watcher }).CloseWatcher
+  return C && /Android/.test(navigator.userAgent) ? new C() : null
+}
+
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const { desk } = useViewport()
+  const box = useRef<HTMLDivElement>(null)
+  // 무언가 적었으면 창 밖을 건드리거나 뒤로 가도 바로 닫지 않고 한 번 묻는다 (X 버튼은 바로 닫는다)
+  const typed = useRef(false)
+  const [ask, setAsk] = useState(false)
+  const tryClose = () => {
+    if (ask) setAsk(false)
+    else if (typed.current) setAsk(true)
+    else onClose()
+  }
+  const onTryClose = useEffectEvent(tryClose)
+  useGuard(
+    (action) => action === 'POP',
+    (_go, stay) => {
+      stay()
+      tryClose()
+    },
+  )
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const el = box.current!
+    const before = document.activeElement as HTMLElement | null
+    sheets.push(el)
+    syncInert()
+    el.focus({ preventScroll: true })
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && sheets[sheets.length - 1] === el) onTryClose()
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      sheets.splice(sheets.indexOf(el), 1)
+      syncInert()
+      before?.focus({ preventScroll: true })
+    }
+  }, [])
+  // 묻는 동안에도 뒤로 버튼이 먹도록, 묻기가 켜지고 꺼질 때마다 새로 건다
+  useEffect(() => {
+    const w = newWatcher()
+    if (w) w.onclose = () => onTryClose()
+    return () => w?.destroy()
+  }, [ask])
   return createPortal(
     <>
-      <div className="sheet-backdrop" onClick={onClose} />
-      <div className={`sheet${desk ? ' desk' : ''}`} role="dialog" aria-label={title} data-test="sheet">
+      <div className="sheet-backdrop" onClick={() => (typed.current ? setAsk(true) : onClose())} />
+      <div
+        ref={box}
+        className={`sheet${desk ? ' desk' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        data-test="sheet"
+        onInput={() => {
+          typed.current = true
+        }}
+      >
         <div className="sheet-handle" />
         <div className="sheet-head">
           <span className="h-title">{title}</span>
@@ -176,6 +292,19 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
           </button>
         </div>
         {children}
+        {ask && (
+          <div className="sheet-ask" role="alertdialog" aria-label="쓰던 내용이 저장되지 않았어요" data-test="sheet-ask">
+            <div className="sheet-ask-t">쓰던 내용이 저장되지 않았어요</div>
+            <div className="btn-row">
+              <button type="button" className="btn btn-outline" autoFocus onClick={() => setAsk(false)}>
+                계속 쓰기
+              </button>
+              <button type="button" className="btn btn-danger on" onClick={onClose}>
+                저장 안 하고 닫기
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </>,
     document.body,
@@ -196,7 +325,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   return (
     <div className="empty-card" style={{ margin: 18 }}>
       <div style={{ fontSize: 15, fontWeight: 600 }}>불러오지 못했어요</div>
-      <div className="hint">{(error as Error)?.message || '네트워크 연결을 확인해 주세요'}</div>
+      <div className="hint">{errMsg(error, '잠시 후 다시 시도해 주세요')}</div>
       {onRetry && (
         <button type="button" className="btn btn-outline btn-sm" style={{ padding: '0 18px' }} onClick={onRetry}>
           다시 시도

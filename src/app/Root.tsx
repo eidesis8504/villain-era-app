@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Outlet } from 'react-router'
 import { useViewport } from './layout'
 import { AuthProvider, useAuth } from './auth'
+import { GuardHost } from './guard'
 import { UIProvider } from './ui'
 import Welcome from './Welcome'
 
@@ -56,7 +57,8 @@ function Gate({ children }: { children: ReactNode }) {
     )
   }
   if (!session && !bootError) return <Welcome />
-  if (bootError || !session || profileError || !profile) {
+  // 이미 열린 앱은 뒤에서 프로필을 다시 받다가 실패해도 그대로 둔다 (쓰던 내용이 사라지지 않게)
+  if (!session || !profile) {
     return (
       <FullCenter>
         <div style={{ width: '100%', maxWidth: 400, display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'center' }}>
@@ -121,6 +123,7 @@ export function Root() {
         <Gate>
           <Outlet />
         </Gate>
+        <GuardHost />
         {splash && <Splash onDone={endSplash} />}
       </UIProvider>
     </AuthProvider>

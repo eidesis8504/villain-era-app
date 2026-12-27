@@ -133,8 +133,8 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
   const pickSp = (s: string) => {
     if (s === f.species) return
     const keep = (pid: string) => (pid && spOf(k.A(pid)) === s ? pid : '')
-    const allMorphs = Object.values(SPECIES).flatMap((x) => x.morphs)
-    set({ species: s, sire: keep(f.sire), dam: keep(f.dam), morph: allMorphs.includes(f.morph) ? '' : f.morph })
+    // 떠나는 종의 모프 버튼 이름만 지우고, 직접 적은 모프는 남긴다
+    set({ species: s, sire: keep(f.sire), dam: keep(f.dam), morph: spi.morphs.includes(f.morph) ? '' : f.morph })
   }
   const parentOpts = (sex: 'M' | 'F') =>
     k.animals.filter((a) => a.sex === sex && !excluded.has(a.id) && spOf(a) === f.species)

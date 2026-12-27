@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   bulkDefaultFood,
-  bulkFoodChoices,
   defaultFood,
   firstFeedPath,
-  foodChoices,
   getFoodPreset,
   presetFor,
-  PRODUCT_FOODS,
   PRODUCTS,
   productOf,
   productSlugFromPath,
@@ -60,11 +57,8 @@ describe('PRODUCTS', () => {
       expect(p.slug).toMatch(/^[a-z0-9-]+$/)
     }
   })
-  it('먹이 칩을 넣을 종은 앱에 있는 종이다', () => {
+  it('급여 대상 종은 앱에 있는 종이다', () => {
     for (const p of Object.values(PRODUCTS)) for (const s of p.forSpecies) expect(SPECIES[s]).toBeDefined()
-  })
-  it('PRODUCT_FOODS는 모든 제품의 먹이 이름', () => {
-    expect(PRODUCT_FOODS).toEqual([SIG, STD])
   })
 })
 
@@ -116,26 +110,6 @@ describe('defaultFood', () => {
   })
 })
 
-describe('foodChoices', () => {
-  it('내 사료 → 종 기본 먹이 → 그 종에 맞는 제품 → 먹던 먹이 순서, 중복 없이', () => {
-    expect(foodChoices('크레스티드게코', ['슈퍼푸드(CGD)', '귀뚜라미'], SIG, '귀뚜라미')).toEqual([
-      SIG,
-      '슈퍼푸드(CGD)',
-      '귀뚜라미',
-      STD,
-    ])
-  })
-  it('내 사료가 없어도 그 종에 맞는 제품은 고를 수 있다', () => {
-    expect(foodChoices('리키에너스', ['과일'], '', '')).toEqual(['과일', SIG, STD])
-  })
-  it('제품 대상이 아닌 종에는 제품을 넣지 않는다', () => {
-    expect(foodChoices('테구', ['육류'], '', '')).toEqual(['육류'])
-  })
-  it('직접 입력했던 먹이는 맨 뒤에 남는다', () => {
-    expect(foodChoices('테구', ['육류'], '', '닭가슴살')).toEqual(['육류', '닭가슴살'])
-  })
-})
-
 describe('presetFor (그 종에 쓸 수 있는 내 사료)', () => {
   it('제품 대상 종이면 내 사료를 그대로 쓴다', () => {
     expect(presetFor('크레스티드게코', SIG)).toBe(SIG)
@@ -161,15 +135,6 @@ describe('bulkDefaultFood (한꺼번에 기록의 기본 먹이)', () => {
   })
   it('개체가 없으면 골라 두지 않는다', () => {
     expect(bulkDefaultFood([], SIG)).toBe('')
-  })
-})
-
-describe('bulkFoodChoices (한꺼번에 기록)', () => {
-  it('내 사료 → 기본 먹이 → 모든 제품 순서, 중복 없이', () => {
-    expect(bulkFoodChoices(['슈퍼푸드(CGD)', '육류'], SIG)).toEqual([SIG, '슈퍼푸드(CGD)', '육류', STD])
-  })
-  it('내 사료가 없으면 기본 먹이 뒤에 제품', () => {
-    expect(bulkFoodChoices(['육류'], '')).toEqual(['육류', SIG, STD])
   })
 })
 

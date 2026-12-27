@@ -33,7 +33,9 @@ export default function ProductPage() {
   const has = k.owned.length > 0
   const go = () => {
     setFoodPreset(p.food)
-    nav(has ? '/feedings' : '/animals/new')
+    // 이 사료로 기록하겠다고 고른 것이므로, 급여 대상이 아닌 종이 섞여 있어도 먹이 칸에 적어 둔다
+    if (has) nav('/feedings', { state: { food: p.food } })
+    else nav('/animals/new')
   }
 
   return (
@@ -48,7 +50,7 @@ export default function ProductPage() {
               {k.loading ? '불러오는 중…' : has ? '이 사료로 급여 기록하기' : '개체 등록하고 급여 기록 시작'}
             </button>
             <div className="hint">
-              {mine ? '내 사료로 기억돼 있어요. 급여 기록의 먹이에 먼저 골라져요.' : '버튼을 누르면 이 기기가 내 사료로 기억해서, 급여 기록의 먹이에 먼저 골라져요.'}
+              {mine ? '내 사료로 기억돼 있어요. 급여 기록의 먹이에 먼저 적혀 있어요.' : '버튼을 누르면 이 기기가 내 사료로 기억해서, 급여 기록의 먹이에 먼저 적어 둬요.'}
             </div>
           </>
         )}

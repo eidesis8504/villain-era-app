@@ -1,4 +1,4 @@
-// 와구와구 제품 표: 제품 QR 시작 화면(/p/<slug>)과 급여 기록의 먹이 칩이 함께 쓴다.
+// 와구와구 제품 표: 제품 QR 시작 화면(/p/<slug>)과 급여 기록의 '내 사료'가 함께 쓴다.
 // 문구는 표기사항(후면 표기사항 v2 · 시제품)을 그대로 옮긴 것이다. 판매용 표기사항이 확정되면 여기만 고친다.
 // 새 제품을 더하면 scripts/make-product-qr.mjs의 목록에도 더한다.
 
@@ -11,7 +11,7 @@ export type Product = {
   form: string
   // 표기사항: 급여 가능 종 (없으면 '')
   species: string
-  // 먹이 칩에 이 제품을 넣을 종 (species.ts의 이름)
+  // 이 제품을 '내 사료'로 쓸 수 있는 종 (species.ts의 이름)
   forSpecies: string[]
   // 급여 방법. 문구가 확정되기 전에는 비워 둔다 (화면에서 칸을 숨긴다)
   guide: string[]
@@ -19,7 +19,7 @@ export type Product = {
   cautions: string[]
 }
 
-const GECKOS = ['크레스티드게코', '리키에너스']
+const GECKOS = ['크레스티드게코', '가고일게코', '리키에너스']
 
 export const PRODUCTS: Record<string, Product> = {
   signature: {
@@ -52,8 +52,6 @@ export const PRODUCTS: Record<string, Product> = {
     cautions: [],
   },
 }
-
-export const PRODUCT_FOODS = Object.values(PRODUCTS).map((p) => p.food)
 
 export function productOf(slug: string | null | undefined): Product | null {
   const key = (slug ?? '').toLowerCase()
@@ -100,22 +98,9 @@ export function presetFor(species: string, preset: string): string {
 // 급여 기록의 기본 먹이: 그 개체가 먹던 먹이가 먼저, 없으면 내 사료
 export const defaultFood = (last: string, preset: string) => last || preset
 
-// 먹이 칩: 내 사료 → 종 기본 먹이 → 그 종에 맞는 제품 → 먹던 먹이
-export function foodChoices(species: string, base: string[], preset: string, last: string): string[] {
-  const fits = Object.values(PRODUCTS)
-    .filter((p) => p.forSpecies.includes(species))
-    .map((p) => p.food)
-  return Array.from(new Set([preset, ...base, ...fits, last].filter(Boolean)))
-}
-
-// 한꺼번에 기록의 기본 먹이: 사육 중인 개체가 모두 급여 대상 종일 때만 내 사료를 골라 둔다
+// 한꺼번에 기록의 기본 먹이: 사육 중인 개체가 모두 급여 대상 종일 때만 내 사료를 적어 둔다
 export function bulkDefaultFood(ownedSpecies: string[], preset: string): string {
   return ownedSpecies.length > 0 && ownedSpecies.every((s) => presetFor(s, preset)) ? preset : ''
-}
-
-// 한꺼번에 기록의 먹이 칩 (여러 종을 함께 기록하므로 모든 제품을 넣는다)
-export function bulkFoodChoices(base: string[], preset: string): string[] {
-  return Array.from(new Set([preset, ...base, ...PRODUCT_FOODS].filter(Boolean)))
 }
 
 // 새 개체를 등록한 뒤 갈 곳: 첫 개체이고 내 사료가 있으면 급여 기록을 바로 연다

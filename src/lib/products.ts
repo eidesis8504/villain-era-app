@@ -19,7 +19,7 @@ export type Product = {
   cautions: string[]
 }
 
-const GECKOS = ['크레스티드게코', '리키에너스']
+const GECKOS = ['크레스티드게코', '가고일게코', '리키에너스']
 
 export const PRODUCTS: Record<string, Product> = {
   signature: {

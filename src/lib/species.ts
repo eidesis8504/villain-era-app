@@ -39,6 +39,29 @@ export const SPECIES: Record<string, SpeciesInfo> = {
       relay: [28, 40],
     },
   },
+  // 값의 근거와 근거가 약한 곳: docs/운영-가이드.md '종 추가'
+  가고일게코: {
+    en: 'GARGOYLE GECKO',
+    wMax: 200,
+    eggsMax: 4,
+    eggsDef: 2,
+    morphLbl: '모프',
+    morphPh: '예: 레드 스트라이프',
+    morphDef: '미정',
+    morphs: ['레티큘레이트', '스트라이프', '블로치드', '레드 스트라이프', '오렌지 스트라이프', '레드 블로치드', '노멀'],
+    feed: { everyDays: 2, defaultResult: 'unknown' },
+    breed: {
+      incubation: [
+        { maxTemp: 21.9, days: [90, 130] },
+        { maxTemp: 24.4, days: [80, 100] },
+        { maxTemp: 26.9, days: [60, 90] },
+        { maxTemp: 40, days: [50, 70] },
+      ],
+      gravidToLay: 14,
+      firstLayAfterMating: [28, 45],
+      relay: [28, 45],
+    },
+  },
   리키에너스: {
     en: 'LEACHIANUS GECKO',
     wMax: 800,

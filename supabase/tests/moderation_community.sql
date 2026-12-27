@@ -42,7 +42,7 @@ end $$;
 -- ── 2. 기각하면 자동으로 숨긴 글이 다시 보인다 ─────────────────────
 insert into public.posts (author_id, cat, title) values (current_setting('t.u1')::uuid, '자유', '신고 시험 글');
 select set_config('t.p', (select id::text from public.posts where title = '신고 시험 글' and author_id = current_setting('t.u1')::uuid), true);
-insert into auth.users (is_anonymous) values (true) returning set_config('t.u5', id::text, true);
+insert into auth.users (id, is_anonymous) values (gen_random_uuid(), true) returning set_config('t.u5', id::text, true);
 update public.profiles set created_at = now() - interval '3 days' where id = current_setting('t.u5')::uuid;
 select pg_temp.be(current_setting('t.u2')); select public.report_content('post', current_setting('t.p')::uuid, 'spam');
 select pg_temp.be(current_setting('t.u3')); select public.report_content('post', current_setting('t.p')::uuid, 'spam');

@@ -17,7 +17,7 @@ function NoticeSheet({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const save = async () => {
     if (busy) return
-    if (title.trim().length < 2) return ui.toast('제목을 2자 이상 입력해 주세요', 'warn')
+    if ([...title.trim()].length < 2) return ui.toast('제목을 2자 이상 입력해 주세요', 'warn')
     setBusy(true)
     const { error } = await supabase.from('notices').insert({ title: title.trim(), body: body.trim() })
     setBusy(false)

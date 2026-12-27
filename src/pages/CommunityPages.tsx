@@ -75,10 +75,10 @@ export function CommunityPage() {
   const posts = q.data?.pages.flat() ?? []
   return (
     <Screen title="커뮤니티" right={{ label: '글쓰기', icon: <SquarePen size={18} />, onClick: () => nav('/community/new'), test: 'write' }} wide>
-      <div className="page" style={{ gap: 0 }}>
-        <Chips tabs label="분류" items={LIST_CATS.map((c) => [c, c] as const)} value={cat} onChange={setCat} />
+      <div className="page">
+        <Chips label="분류" items={LIST_CATS.map((c) => [c, c] as const)} value={cat} onChange={setCat} />
         {cat === ADOPT_CAT && (
-          <div className="welcome-card" data-test="adopt-notice" style={{ fontSize: 12, marginTop: 12 }}>
+          <div className="note" data-test="adopt-notice">
             <div>
               {NOT_A_PARTY} 글을 쓰기 전에 <Link to="/policy">운영정책</Link>의 분양·홍보 규칙을 확인해 주세요.
             </div>
@@ -101,7 +101,7 @@ export function CommunityPage() {
           ))}
         </div>
         {q.hasNextPage && (
-          <button type="button" data-test="posts-more" className="btn btn-outline" style={{ marginTop: 14 }} onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>
+          <button type="button" data-test="posts-more" className="btn btn-plain" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>
             {q.isFetchingNextPage ? '불러오는 중…' : q.isFetchNextPageError ? '불러오지 못했어요 · 다시 시도' : '더 보기'}
           </button>
         )}
@@ -557,7 +557,7 @@ export function WritePage() {
   const lock = useRef(false)
   const alive = useAlive()
   // 보냈지만 저장됐는지 확인하지 못한 글. 다시 누르면 이것부터 찾아본다
-  const unsure = useRef<{ post: Parameters<typeof createPost>[1]; files: string[] } | null>(null)
+  const unsure = useRef<{ post: Parameters<typeof createPost>[1]; files: string[]; form: string; media: MediaDraft[] } | null>(null)
   // 분양·홍보 글: 분양 카드 칸과 새 계정 제한 (서버도 같은 규칙으로 확인한다)
   const isAdopt = cat === ADOPT_CAT
   const [adopt, setAdopt] = useState<AdoptForm>(EMPTY_ADOPT_FORM)
@@ -593,7 +593,9 @@ export function WritePage() {
       : ''
   // 상담 카드 화면에서 고른 증상 사진 (같은 개체일 때만)
   const healthPhotos = attType === 'health' && init?.animal === aid ? (init?.photos ?? []) : []
-  const titleErr = tried && title.trim().length < 2
+  // 서버와 같이 글자 수로 센다 (그림 글자 하나는 한 글자)
+  const shortTitle = [...title.trim()].length < 2
+  const titleErr = tried && shortTitle
   const bodyErr = tried && !body.trim() && !media.length
 
   const addFiles = async (files: FileList | null, kind: 'img' | 'vid') => {
@@ -622,7 +624,7 @@ export function WritePage() {
 
   const submit = async () => {
     if (lock.current || mBusy) return
-    if (title.trim().length < 2 || (!body.trim() && !media.length)) {
+    if (shortTitle || (!body.trim() && !media.length)) {
       setTried(true)
       return ui.toast('제목과 내용을 확인해 주세요', 'warn')
     }
@@ -640,10 +642,12 @@ export function WritePage() {
     const stopIfLeft = () => {
       if (!alive.current) throw new Error('left')
     }
-    const done = async (id: string) => {
+    // 확인하지 못한 글을 다시 누를 때, 그사이 고친 것이 있는지 견준다
+    const form = JSON.stringify([cat, title.trim(), body.trim(), isAdopt ? adopt : att && [aid, attType]])
+    const done = async (id: string, warn?: string) => {
       media.forEach((m) => m.preview && URL.revokeObjectURL(m.preview))
       await refresh('posts', 'shares')
-      ui.toast('게시글을 등록했어요')
+      ui.toast(warn ?? '게시글을 등록했어요', warn ? 'warn' : 'ok')
       if (!alive.current) return
       leave.allow()
       nav(`/community/${id}`, { replace: true })
@@ -652,7 +656,8 @@ export function WritePage() {
       if (unsure.current) {
         setBusy('등록됐는지 확인 중…')
         const sent = await findSentPost(uid, unsure.current.post)
-        if (sent) return await done(sent)
+        const same = unsure.current.form === form && unsure.current.media === media
+        if (sent) return await done(sent, same ? undefined : '앞서 보낸 글이 이미 등록돼 있어요 · 고친 내용은 반영되지 않았어요')
         await removeFiles('post-media', unsure.current.files)
         unsure.current = null
         stopIfLeft()
@@ -698,7 +703,7 @@ export function WritePage() {
       const post = { cat, title: title.trim(), body: body.trim(), attach, media: items }
       const id = await createPost(uid, post).catch((e: unknown) => {
         // 저장됐을 수도 있는 글의 파일은 지우지 않는다
-        if (e instanceof PostUnsure) unsure.current = { post, files: uploaded.splice(0) }
+        if (e instanceof PostUnsure) unsure.current = { post, files: uploaded.splice(0), form, media }
         throw e
       })
       uploaded.length = 0
@@ -714,7 +719,8 @@ export function WritePage() {
 
   return (
     <Screen title="글쓰기" back="/community">
-      <div style={{ padding: '8px 18px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {/* 보내는 동안에는 고쳐도 담기지 않으므로 칸을 잠근다 */}
+      <div inert={!!busy} style={{ padding: '8px 18px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
         <Seg label="분류" items={CATS.map((c) => [c, c] as const)} value={cat} onChange={setCat} />
         {cat === 'Q&A' && <div className="hint" style={{ marginTop: -6 }}>Q&amp;A 글은 받은 답변 중 하나를 채택할 수 있어요</div>}
         <div>

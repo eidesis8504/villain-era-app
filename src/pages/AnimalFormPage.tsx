@@ -158,7 +158,8 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
 
   const hatchBad = f.hatch > today()
   // 분양 상태를 벗어나면 아직 받지 않은 분양 코드도 함께 취소한다
-  const unsell = editing?.status === 'sold' && f.status !== 'sold'
+  const statusChanged = f.status !== first.status
+  const unsell = statusChanged && editing?.status === 'sold' && f.status !== 'sold'
   const hasCode = !!editing && !!openTransfer(transfers.filter((t) => t.animal_id === editing.id && t.owner_id === uid))
 
   const save = async () => {
@@ -210,9 +211,25 @@ function AnimalForm({ k, editing }: { k: Keeper; editing: Animal | null }) {
             if (r.error) throw r.error
           }
         }
-        const { error } = await supabase.from('animals').update({ ...rec, status: f.status }).eq('id', editing.id)
-        if (error) throw error
-        if (editing.photo_path && editing.photo_path !== newPath) await dropOldPhoto(uid, editing.photo_path)
+        // 이 화면에서 바꾼 칸만 보낸다. 다른 기기에서 그사이 바꾼 값과 사진을 되돌리지 않는다
+        const photoChanged = !!f.photo || f.photoPath !== first.photoPath
+        const patch = {
+          ...(f.species !== first.species && { species: rec.species }),
+          ...(f.name !== first.name && { name: rec.name }),
+          ...(f.sex !== first.sex && { sex: rec.sex }),
+          ...(f.morph !== first.morph && { morph: rec.morph }),
+          ...(f.hatch !== first.hatch && { hatch_date: rec.hatch_date }),
+          ...(f.sire !== first.sire && { sire_id: rec.sire_id }),
+          ...(f.dam !== first.dam && { dam_id: rec.dam_id }),
+          ...(f.feedEvery !== first.feedEvery && { feed_every_days: rec.feed_every_days }),
+          ...(photoChanged && { photo_path: rec.photo_path }),
+          ...(statusChanged && { status: f.status }),
+        }
+        if (Object.keys(patch).length) {
+          const { error } = await supabase.from('animals').update(patch).eq('id', editing.id)
+          if (error) throw error
+        }
+        if (photoChanged && editing.photo_path && editing.photo_path !== newPath) await dropOldPhoto(uid, editing.photo_path)
         await clean()
         await refresh('animals', 'transfers')
         ui.toast('개체 정보를 수정했어요')

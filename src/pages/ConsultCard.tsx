@@ -1,12 +1,14 @@
 // 상담 카드: 체중·급여·최근 30일과 진행 중인 증상·최근 진료를 한 장으로. 커뮤니티 글 첨부와 이미지 저장에 같이 쓴다.
 import { yd } from '../lib/date'
-import { HEALTH_NOTICE, LEVEL_LABEL, type HealthAttach } from '../lib/health'
+import { HEALTH_NOTICE, LEVEL_LABEL, MAX_SYMPTOMS, type HealthAttach } from '../lib/health'
 import { Sparkline } from '../ui/kit'
 
 const SYMPTOM_TITLE = '최근 30일 · 진행 중인 증상'
-// 카드에 적는 증상 수. 더 있으면 '외 N건'으로 알린다
-const MAX_SYMPTOMS = 6
-const moreOf = (n: number) => (n > MAX_SYMPTOMS ? `외 ${n - MAX_SYMPTOMS}건` : '')
+// 카드에 다 적지 못한 증상은 수만 알린다 (예전 글에는 증상이 모두 들어 있어 그것도 센다)
+const moreOf = (d: Omit<HealthAttach, 'photos'>) => {
+  const n = (d.symptomsMore ?? 0) + Math.max(0, d.symptoms.length - MAX_SYMPTOMS)
+  return n ? `외 ${n}건` : ''
+}
 
 export function HealthCardView({ data, photoUrls = [] }: { data: Omit<HealthAttach, 'photos'>; photoUrls?: string[] }) {
   return (
@@ -49,7 +51,7 @@ export function HealthCardView({ data, photoUrls = [] }: { data: Omit<HealthAtta
         ) : (
           <div>기록 없음</div>
         )}
-        {moreOf(data.symptoms.length) && <div style={{ color: 'var(--muted)' }}>{moreOf(data.symptoms.length)}</div>}
+        {moreOf(data) && <div style={{ color: 'var(--muted)' }}>{moreOf(data)}</div>}
       </div>
       <div style={{ fontSize: 13 }}>
         <span style={{ color: 'var(--muted)' }}>최근 진료 </span>
@@ -89,7 +91,7 @@ export async function consultPng(data: Omit<HealthAttach, 'photos'>): Promise<Bl
     for (const s of data.symptoms.slice(0, MAX_SYMPTOMS)) {
       add(`${yd(s.d)}  ${s.area} · ${LEVEL_LABEL[s.level as 1 | 2 | 3]}${s.note ? ' — ' + s.note : ''}`, sans(400, 30), '#16181D', 10)
     }
-    if (moreOf(data.symptoms.length)) add(moreOf(data.symptoms.length), sans(400, 30), '#6B6F76', 10)
+    if (moreOf(data)) add(moreOf(data), sans(400, 30), '#6B6F76', 10)
   } else add('기록 없음', sans(400, 30), '#16181D', 10)
   add(
     '최근 진료  ' + (data.vet ? `${yd(data.vet.d)} ${data.vet.clinic || '병원'}${data.vet.diagnosis ? ' · ' + data.vet.diagnosis : ''}` : '없음'),
@@ -108,12 +110,22 @@ export async function consultPng(data: Omit<HealthAttach, 'photos'>): Promise<Bl
     const words = l.text.split(' ')
     let cur = ''
     const parts: string[] = []
+    const fits = (s: string) => ctx.measureText(s).width <= W - pad * 2
     for (const w of words) {
       const next = cur ? cur + ' ' + w : w
-      if (ctx.measureText(next).width > W - pad * 2 && cur) {
-        parts.push(cur)
-        cur = w
-      } else cur = next
+      if (fits(next)) {
+        cur = next
+        continue
+      }
+      if (cur) parts.push(cur)
+      // 한 줄보다 긴 낱말은 글자 단위로 끊는다
+      cur = ''
+      for (const ch of w) {
+        if (cur && !fits(cur + ch)) {
+          parts.push(cur)
+          cur = ch
+        } else cur += ch
+      }
     }
     parts.push(cur)
     parts.forEach((p, i) => wrapped.push({ ...l, text: p, gap: i === parts.length - 1 ? l.gap : 6 }))

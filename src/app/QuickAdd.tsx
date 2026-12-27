@@ -14,7 +14,8 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
   const measured = k.owned.filter((a) => k.lastW(a.id)?.date.startsWith(month)).length
   const go = (to: string, state?: { add: true }) => {
     onClose()
-    // 이미 그 화면이면 뒤로 가기에 같은 화면이 한 번 더 쌓이지 않게 한다
+    // 이미 그 화면이면 창만 닫는다 (할 일 추가는 추가 창을 열어야 해서 다시 간다)
+    if (to === pathname && !state) return
     nav(to, { state, replace: to === pathname })
   }
   const row = (test: string, icon: ReactNode, title: string, sub: string, onClick: () => void, primary = false) => (

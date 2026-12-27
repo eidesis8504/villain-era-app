@@ -19,12 +19,17 @@ export function useGuard(blocks: Guard['blocks'], onBlock: Guard['onBlock']) {
   }, [])
 }
 
+// 알림(화면 위 배너·기기 알림)을 눌렀을 때: 창에 쓰던 내용이 있으면 옮겨 가지 않고 그 창이 먼저 묻는다
+export const holds: (() => boolean)[] = []
+export const sheetHolds = () => holds.at(-1)?.() ?? false
+
 export function GuardHost() {
   const caught = useRef<Guard | null>(null)
   const blocker = useBlocker(
     useCallback(({ historyAction }: { historyAction: string }) => {
-      const g = guards[guards.length - 1]
-      if (!g?.blocks(historyAction as Action)) return false
+      // 맨 위에 열린 창이 막지 않는 이동이면, 그 아래에서 쓰던 화면에 묻는다
+      const g = guards.findLast((x) => x.blocks(historyAction as Action))
+      if (!g) return false
       caught.current = g
       return true
     }, []),

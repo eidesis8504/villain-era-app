@@ -40,9 +40,14 @@ export type HealthAttach = {
   lastFedResult: string | null
   refuseStreak: number
   symptoms: { d: string; area: string; level: number; note: string }[]
+  // 카드에 다 적지 못한 증상 수 ('외 N건')
+  symptomsMore?: number
   vet: { d: string; clinic: string; diagnosis: string } | null
   photos: string[]
 }
+
+// 카드에 적는 증상 수. 나머지는 수만 남겨, 글에 붙여도 화면에 보인 것까지만 공개된다
+export const MAX_SYMPTOMS = 6
 
 export function buildConsult(args: {
   label: string
@@ -68,7 +73,8 @@ export function buildConsult(args: {
     lastFed: fsum.last?.fed_on ?? null,
     lastFedResult: fsum.last ? FEED_RESULT_LABEL[fsum.last.result] : null,
     refuseStreak: fsum.refuseStreak,
-    symptoms,
+    symptoms: symptoms.slice(0, MAX_SYMPTOMS),
+    symptomsMore: Math.max(0, symptoms.length - MAX_SYMPTOMS),
     vet: last ? { d: last.visited_on, clinic: last.clinic, diagnosis: last.diagnosis } : null,
   }
 }

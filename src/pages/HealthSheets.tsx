@@ -184,14 +184,17 @@ export function VetSheet({ animal, edit, onClose }: { animal: Animal; edit?: Vet
   const [next, setNext] = useState(edit?.next_visit ?? '')
   const [busy, setBusy] = useState(false)
   const [cfmDel, setCfmDel] = useState(false)
-  const costN = cost.trim() ? Number(cost.replace(/[^0-9]/g, '')) : null
+  // '5만'처럼 적은 값을 5원으로 저장하지 않도록, 쉼표와 '원'만 빼고 숫자인지 본다
+  const costS = cost.trim().replace(/[,\s]|원$/g, '')
+  const costErr = costS && !/^\d+$/.test(costS) ? '비용은 숫자만 적어 주세요 (예: 50000)' : ''
+  const costN = costS && !costErr ? Number(costS) : null
 
   const dErr = dateErr(date, today())
   const nextErr = next && next < date ? '재진일은 진료일 이후로 골라 주세요' : ''
 
   const save = async () => {
     if (busy) return
-    if (dErr || nextErr) return ui.toast(dErr || nextErr, 'warn')
+    if (dErr || nextErr || costErr) return ui.toast(dErr || nextErr || costErr, 'warn')
     setBusy(true)
     const rec = {
       visited_on: date,
@@ -249,8 +252,8 @@ export function VetSheet({ animal, edit, onClose }: { animal: Animal; edit?: Vet
         <Field label="처치·투약">
           <input className="input" value={treatment} maxLength={200} onChange={(e) => setTreatment(e.target.value)} placeholder="예: 연고 하루 2번 7일" />
         </Field>
-        <Field label="비용 · 선택 · 원">
-          <input className="input mono" inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0" />
+        <Field label="비용 · 선택 · 원" error={costErr}>
+          <input className={`input mono${costErr ? ' bad' : ''}`} inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0" />
         </Field>
         <div style={{ display: 'flex', gap: 8 }}>
           {edit && (

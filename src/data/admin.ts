@@ -158,9 +158,14 @@ export async function moderate(report: Pick<ReportRow, 'id' | 'target_kind' | 't
   // 글을 지우면 사진·동영상 주소도 함께 닫히도록, 지우기 전에 파일 이름을 적어 둔다
   const post = action === 'delete' && report.target_kind === 'post' ? (await supabase.from('posts').select('*').eq('id', report.target_id).maybeSingle()).data : null
   // 서버의 'dismiss'는 신고만 닫는다. 신고 3건으로 자동 숨김된 글도 다시 보이게, 글·댓글의 기각은 'unhide'로 보낸다
-  // (서버는 이때도 신고를 '기각'으로 적는다)
-  const content = report.target_kind === 'post' || report.target_kind === 'comment'
-  const { error } = await supabase.rpc('admin_moderate', { p_report: report.id, p_action: action === 'dismiss' && content ? 'unhide' : action })
+  // (서버는 이때도 신고를 '기각'으로 적는다). 그사이 다른 운영자가 처리한 신고면 숨김을 풀지 않는다
+  let act = action
+  if (action === 'dismiss' && (report.target_kind === 'post' || report.target_kind === 'comment')) {
+    const { data, error } = await supabase.from('reports').select('status').eq('id', report.id).maybeSingle()
+    if (error) throw error
+    if (data?.status === 'open') act = 'unhide'
+  }
+  const { error } = await supabase.rpc('admin_moderate', { p_report: report.id, p_action: act })
   if (error) throw error
   if (post) await removeFiles('post-media', postFiles(cleanPost(post)))
 }

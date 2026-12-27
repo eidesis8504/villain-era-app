@@ -5,7 +5,8 @@
 -- ─────────────────────────────────────────────────────────────
 -- 금칙어: 평범한 문장이 걸리지 않게 한다
 --   · 붙어 있는 글자는 어디에 있어도 찾는다. 다만 '전염병', '질병신고', '혹시팔' 같은 말은 뺀다
---   · 띄어 쓴 글자('시 팔')는 앞뒤가 띄어져 있거나 기호일 때만 찾는다. 그래서 '혹시 팔', '날씨 발표', '3개 새 기록'은 걸리지 않는다
+--   · 띄어 쓴 글자('시 팔')는 앞이 띄어져 있거나 기호일 때만 찾는다. 그래서 '혹시 팔', '날씨 발표', '3개 새 기록'은 걸리지 않는다
+--   · 세 글자부터는 뒤에 조사가 붙어도 찾는다('개 새끼야', '미친 놈들'). 두 글자는 '이 병 신고', '씨 발아'가 걸리지 않게 뒤에 오는 말도 본다
 -- ─────────────────────────────────────────────────────────────
 create or replace function private.has_banned(p_text text)
 returns boolean
@@ -28,7 +29,8 @@ as $$
             or t.s ~ ('(^|[^가-힣ㄱ-ㅎㅏ-ㅣa-z0-9])'
                       || (select string_agg(case when c ~ '[][\\^$.|?*+(){}-]' then '\' || c else c end, '\s*' order by o)
                             from regexp_split_to_table(w.word, '') with ordinality x(c, o))
-                      || '($|[^가-힣ㄱ-ㅎㅏ-ㅣa-z0-9])'))
+                      || case when char_length(w.word) >= 3 and w.word <> '개새기' then ''
+                              else '($|[^가-힣ㄱ-ㅎㅏ-ㅣa-z0-9]|놈|년|새끼|같은|같이|들)' end))
   );
 $$;
 revoke all on function private.has_banned(text) from public, anon, authenticated;

@@ -145,7 +145,7 @@ export function WeightSheet({
             {clash ? `${yd(date)}에 이미 측정 기록이 있어요 — 날짜를 확인해 주세요` : `0 ~ ${mx.toLocaleString()} g 사이 숫자를 입력해 주세요`}
           </div>
         )}
-        {over && (
+        {over && !busy && (
           <div className="err" role="status" data-test="weight-over">
             {yd(date)}에 {fw(over.grams)} 기록이 있어요 · 저장하면 새 값으로 바뀌어요
           </div>

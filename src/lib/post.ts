@@ -68,6 +68,7 @@ function cleanAttach(x: unknown, author: string): Attach | null {
           const s = obj(v)
           return s ? [{ d: str(s.d), area: str(s.area), level: num(s.level), note: str(s.note) }] : []
         }),
+        symptomsMore: num(a.symptomsMore),
         vet: vet && { d: str(vet.d), clinic: str(vet.clinic), diagnosis: str(vet.diagnosis) },
         photos: arr(a.photos, 20).filter((p) => own(p, author)),
       }

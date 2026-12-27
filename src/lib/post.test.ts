@@ -24,7 +24,8 @@ describe('cleanPost', () => {
     expect(cleanPost(row({ attach: { kind: 'weight' } })).attach).toEqual({ kind: 'weight', label: '', last: '', diff: '', pts: [], count: 0 })
     expect(cleanPost(row({ attach: { kind: 'line', sire: { x: 1 } } })).attach).toMatchObject({ sire: '', dam: '' })
     const h = cleanPost(row({ attach: { kind: 'health', symptoms: [null, { area: '탈피' }], vet: 3, photos: ['u1/s.jpg', 'https://evil.test/s.jpg', 5] } })).attach
-    expect(h).toMatchObject({ weights: [], symptoms: [{ area: '탈피', note: '' }], vet: null, photos: ['u1/s.jpg'] })
+    expect(h).toMatchObject({ weights: [], symptoms: [{ area: '탈피', note: '' }], symptomsMore: 0, vet: null, photos: ['u1/s.jpg'] })
+    expect(cleanPost(row({ attach: { kind: 'health', symptomsMore: 3 } })).attach).toMatchObject({ symptoms: [], symptomsMore: 3 })
   })
   it('알 수 없는 첨부는 없는 것으로 본다', () => {
     for (const attach of [3, 'x', [], {}, { kind: 'zzz' }]) expect(cleanPost(row({ attach })).attach).toBeNull()

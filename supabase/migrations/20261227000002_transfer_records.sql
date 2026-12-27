@@ -741,7 +741,7 @@ declare
   k record;
 begin
   for r in
-    select e.id as ext, e.sire_id, e.dam_id, n.id as real_id, n.sire_id as n_sire, n.dam_id as n_dam
+    select e.id as ext, n.id as real_id
       from public.animals e
       join lateral (select x.* from public.animals x
                      where x.owner_id = e.owner_id and x.id <> e.id and x.species = e.species
@@ -763,6 +763,17 @@ begin
     insert into private.repair_log (what, row_id, before)
     select 'clutches.sire_id', c.id, jsonb_build_object('sire_id', c.sire_id) from public.clutches c where c.sire_id = r.ext;
     update public.clutches set sire_id = r.real_id where sire_id = r.ext;
+  end loop;
+  -- 부모는 위에서 모두 이은 뒤에 채운다 (먼저 채우면 아직 잇지 않은 외부 조상을 부모로 적는다)
+  for r in
+    select e.sire_id, e.dam_id, n.id as real_id, n.sire_id as n_sire, n.dam_id as n_dam
+      from public.animals e
+      join lateral (select x.* from public.animals x
+                     where x.owner_id = e.owner_id and x.id <> e.id and x.species = e.species
+                       and x.code <> e.code and x.origin ->> 'original_code' = e.code
+                     order by (x.status = 'keeping') desc, x.created_at desc limit 1) n on true
+     where e.status = 'external'
+  loop
     if (r.n_sire is null and r.sire_id is not null and not private.descends_from(r.sire_id, r.real_id))
        or (r.n_dam is null and r.dam_id is not null and not private.descends_from(r.dam_id, r.real_id)) then
       insert into private.repair_log (what, row_id, before)

@@ -13,7 +13,8 @@ export function useUrlState<T extends string>(key: string, initial: T) {
         else next.set(key, v)
         return next
       },
-      { replace: true },
+      // own: 화면이 스스로 바꾼 주소라는 표시 (탭을 다시 눌러 비운 것과 가린다)
+      { replace: true, state: { own: true } },
     )
   return [value, set] as const
 }

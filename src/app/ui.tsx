@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { KIND_LABEL } from '../data/community'
+import { sheetHolds } from './guard'
 import { useViewport } from './layout'
 
 type Tone = 'ok' | 'warn'
@@ -58,7 +59,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
               className={`banner${banner.on ? ' on' : ''}${desk ? ' desk' : ''}`}
               onClick={() => {
                 setBanner(null)
-                if (banner.link) navigate(banner.link)
+                if (banner.link && !sheetHolds()) navigate(banner.link)
               }}
             >
               <span className="ve-mark">VE</span>

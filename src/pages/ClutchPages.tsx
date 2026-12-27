@@ -145,7 +145,7 @@ function ClutchSheet({ k, damId, onClose }: { k: Keeper; damId: string; onClose:
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <Field label="산란일" error={dErr}>
-            <input type="date" className={`input mono${dErr ? ' bad' : ''}`} style={{ padding: '0 10px', fontSize: 14 }} value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
+            <input type="date" className={`input mono${dErr ? ' bad' : ''}`} style={{ padding: '0 10px', fontSize: 14 }} value={date} max={today()} onChange={(e) => (setDate(e.target.value), setRange(null))} />
           </Field>
           <Field label="부 (수컷)" error={tried && !m && '부(수컷)를 골라 주세요'}>
             <select className="input" style={{ padding: '0 8px', fontSize: 13 }} value={m} onChange={(e) => setM(e.target.value)}>

@@ -2,7 +2,7 @@
 import { cloneElement, isValidElement, useEffect, useEffectEvent, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Minus, Plus, X } from 'lucide-react'
-import { useGuard } from '../app/guard'
+import { holds, useGuard } from '../app/guard'
 import { useViewport } from '../app/layout'
 import type { PairInfo } from '../lib/lineage'
 import { errMsg } from '../lib/supabase'
@@ -47,7 +47,6 @@ export function Chips<T extends string | number>({
   onChange,
   wrap,
   small,
-  tabs,
   style,
   label,
 }: {
@@ -56,14 +55,12 @@ export function Chips<T extends string | number>({
   onChange: (v: T) => void
   wrap?: boolean
   small?: boolean
-  // 목록을 거르는 글자 탭 모양 (밑줄)
-  tabs?: boolean
   style?: CSSProperties
   label?: string
 }) {
   const on = (k: T) => (Array.isArray(value) ? value.includes(k) : value === k)
   return (
-    <div className={`chips no-scrollbar${wrap ? ' wrap' : ''}${tabs ? ' tabs' : ''}`} style={style} role="group" aria-label={label}>
+    <div className={`chips no-scrollbar${wrap ? ' wrap' : ''}`} style={style} role="group" aria-label={label}>
       {items.map(([k, label]) => (
         <button
           type="button"
@@ -239,6 +236,10 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     else onClose()
   }
   const onTryClose = useEffectEvent(tryClose)
+  const onHold = useEffectEvent(() => {
+    if (typed.current) setAsk(true)
+    return typed.current
+  })
   useGuard(
     (action) => action === 'POP',
     (_go, stay) => {
@@ -256,7 +257,10 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       if (e.key === 'Escape' && sheets[sheets.length - 1] === el) onTryClose()
     }
     window.addEventListener('keydown', onKey)
+    const hold = () => onHold()
+    holds.push(hold)
     return () => {
+      holds.splice(holds.indexOf(hold), 1)
       window.removeEventListener('keydown', onKey)
       sheets.splice(sheets.indexOf(el), 1)
       syncInert()
@@ -335,18 +339,22 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   )
 }
 
+// 추이만 보는 작은 그래프: 옅은 면과 선, 끝점
 export function Sparkline({ pts, height = 48 }: { pts: number[]; height?: number }) {
   if (!pts.length) return null
   const mx = Math.max(...pts)
   const mn = Math.min(...pts)
   const r = mx - mn || 1
-  const line = pts
-    .map((g, i) => `${(pts.length > 1 ? (i / (pts.length - 1)) * 100 : 50).toFixed(1)},${(92 - ((g - mn) / r) * 84).toFixed(1)}`)
-    .join(' ')
+  const y = (g: number) => 90 - ((g - mn) / r) * 78
+  const line = pts.map((g, i) => `${(pts.length > 1 ? (i / (pts.length - 1)) * 100 : 100).toFixed(1)},${y(g).toFixed(1)}`).join(' ')
   return (
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ flex: 1, height, overflow: 'visible' }}>
-      <polyline points={line} fill="none" stroke="#0148AB" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-    </svg>
+    <span className="spark" style={{ height }}>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {pts.length > 1 && <polygon points={`0,100 ${line} 100,100`} fill="var(--blue-soft)" />}
+        <polyline points={line} fill="none" stroke="var(--blue)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <i style={{ top: `${y(pts[pts.length - 1])}%` }} />
+    </span>
   )
 }
 

@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router/dom'
+import { sheetHolds } from './app/guard'
 import { installErrorReporter } from './lib/errors'
 import { initNative, isNative } from './lib/native'
 import { registerSW } from './lib/push'
@@ -33,7 +34,7 @@ installErrorReporter()
 navigator.serviceWorker?.addEventListener('message', (e: MessageEvent) => {
   if (e.data?.type !== 'navigate' || typeof e.data.url !== 'string') return
   const u = new URL(e.data.url)
-  if (u.origin === location.origin) void router.navigate(u.pathname + u.search)
+  if (u.origin === location.origin && !sheetHolds()) void router.navigate(u.pathname + u.search)
 })
 
 createRoot(document.getElementById('root')!).render(

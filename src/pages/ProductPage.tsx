@@ -33,7 +33,9 @@ export default function ProductPage() {
   const has = k.owned.length > 0
   const go = () => {
     setFoodPreset(p.food)
-    nav(has ? '/feedings' : '/animals/new')
+    // 이 사료로 기록하겠다고 고른 것이므로, 급여 대상이 아닌 종이 섞여 있어도 먹이 칸에 적어 둔다
+    if (has) nav('/feedings', { state: { food: p.food } })
+    else nav('/animals/new')
   }
 
   return (

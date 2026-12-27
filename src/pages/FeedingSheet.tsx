@@ -82,7 +82,7 @@ export function FeedingSheet({ k, animal, edit, onClose }: { k: Keeper; animal: 
           )}
         </Field>
         <Field label="먹이 · 선택">
-          <input className="input" data-test="feed-food" value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder="예: 슈퍼푸드, 귀뚜라미" />
+          <input className="input" data-test="feed-food" value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder="예: 슈퍼푸드(CGD), 귀뚜라미, 육류" />
         </Field>
         <div className="duo">
           <Field label="날짜" error={dErr}>

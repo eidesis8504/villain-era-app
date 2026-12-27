@@ -1,6 +1,6 @@
 // 급여 기록 목록(개체별)과 한꺼번에 기록(여러 개체)
 import { useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { Check, ChevronRight, TriangleAlert } from 'lucide-react'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
@@ -93,9 +93,11 @@ export function FeedingBulkPage() {
   const refresh = useRefresh()
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [result, setResult] = useState<FeedResult>('ate')
-  // 내 사료(제품 QR로 기억한 먹이): 사육 중인 개체가 모두 급여 대상 종이면 먼저 적어 둔다. 직접 적으면 그 값을 쓴다
+  // 내 사료(제품 QR로 기억한 먹이): 사육 중인 개체가 모두 급여 대상 종이면 먼저 적어 둔다.
+  // 제품 화면에서 사료를 고르고 왔거나 직접 적으면 그 값을 쓴다
   const [preset] = useState(() => getFoodPreset())
-  const [picked, setFood] = useState<string | null>(null)
+  const loc = useLocation()
+  const [picked, setFood] = useState<string | null>((loc.state as { food?: string } | null)?.food ?? null)
   const food = picked ?? bulkDefaultFood(k.owned.map(spOf), preset)
   const [busy, setBusy] = useState(false)
   const saving = useRef(false)
@@ -195,7 +197,7 @@ export function FeedingBulkPage() {
             <Seg label="오늘 결과" items={FEED_RESULTS.map((r) => [r, FEED_RESULT_LABEL[r]] as const)} value={result} onChange={setResult} />
           </Field>
           <Field label="먹이 · 선택">
-            <input className="input" data-test="bulk-food" value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder="예: 슈퍼푸드, 귀뚜라미" />
+            <input className="input" data-test="bulk-food" value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder="예: 슈퍼푸드(CGD), 귀뚜라미, 육류" />
           </Field>
         </div>
         <section className="sec">

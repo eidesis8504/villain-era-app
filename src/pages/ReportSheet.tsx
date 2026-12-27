@@ -84,9 +84,10 @@ export function ContentMenu({
       <Sheet title={isUser ? `회원 신고 · ${target.authorName}` : `${what} 신고`} onClose={onClose}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="label">신고 이유</div>
-          <Chips wrap items={REPORT_REASONS} value={reason ?? ('' as ReportReason)} onChange={setReason} />
+          <Chips wrap label="신고 이유" items={REPORT_REASONS} value={reason ?? ('' as ReportReason)} onChange={setReason} />
           <textarea
             className="input"
+            aria-label="자세한 내용"
             style={{ height: 80, fontSize: 15, lineHeight: 1.5, padding: 10 }}
             value={note}
             maxLength={300}

@@ -26,7 +26,7 @@ export function ProductInfo({ p, compact }: { p: Product; compact?: boolean }) {
       )}
       {p.cautions.length > 0 && (
         <details open={!compact}>
-          <summary>보관·주의사항</summary>
+          <summary style={{ padding: '12px 0', margin: '-12px 0' }}>보관·주의사항</summary>
           <ul className="product-list">
             {p.cautions.map((c) => (
               <li key={c}>{c}</li>

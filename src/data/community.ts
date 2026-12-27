@@ -1,9 +1,10 @@
 // 커뮤니티 · 공지 · 알림 조회
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useAuth } from '../app/auth'
 import type { AdoptAttach } from '../lib/adopt'
-import type { Tables } from '../lib/database.types'
+import type { Tables, TablesInsert } from '../lib/database.types'
 import type { HealthAttach } from '../lib/health'
+import { cleanPost, samePost } from '../lib/post'
 import { supabase } from '../lib/supabase'
 
 export type Author = { id: string; nickname: string | null; role: string; badge: string | null; avatar_url: string | null; hz: number }
@@ -42,19 +43,47 @@ export const KIND_LABEL: Record<string, string> = {
   system: '운영',
 }
 
+// 새 글부터 30개씩. 다음 쪽은 마지막으로 본 글 뒤에서 이어 받아, 그 사이 새 글이 올라와도 빠지거나 겹치지 않는다
+const POSTS_PAGE = 30
+type Cursor = { created_at: string; id: string } | null
+
 export function usePosts(cat: string) {
   const { uid } = useAuth()
-  return useQuery({
-    queryKey: ['posts', uid, cat],
+  return useInfiniteQuery({
+    queryKey: ['posts', uid, 'list', cat],
     enabled: !!uid,
-    queryFn: async () => {
-      let q = supabase.from('posts').select(`*, ${AUTHOR}`).order('created_at', { ascending: false }).limit(100)
+    initialPageParam: null as Cursor,
+    queryFn: async ({ pageParam: c }) => {
+      let q = supabase.from('posts').select(`*, ${AUTHOR}`).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(POSTS_PAGE)
       if (cat !== '전체') q = q.eq('cat', cat)
+      if (c) q = q.or(`created_at.lt."${c.created_at}",and(created_at.eq."${c.created_at}",id.lt.${c.id})`)
       const { data, error } = await q
       if (error) throw error
-      return data as unknown as Post[]
+      return data.map(cleanPost)
     },
+    getNextPageParam: (last): Cursor => (last.length < POSTS_PAGE ? null : last[last.length - 1]),
   })
+}
+
+// 글을 올리고 글 ID를 돌려준다. 서버가 거절하면 그 오류를, 저장됐는지 알 수 없으면 PostUnsure를 던진다
+type NewPost = { cat: string; title: string; body: string; attach: unknown; media: MediaItem[] }
+export class PostUnsure extends Error {}
+
+export async function createPost(uid: string, post: NewPost): Promise<string> {
+  const { data, error } = await supabase.from('posts').insert(post as TablesInsert<'posts'>).select('id').single()
+  if (!error) return data.id
+  // 서버가 답한 오류에는 코드가 있다. 코드가 없으면 연결이 끊겨 답을 못 받은 것이라 저장됐는지 찾아본다
+  if (error.code) throw error
+  const id = await findSentPost(uid, post)
+  if (id) return id
+  throw error
+}
+
+export async function findSentPost(uid: string, post: NewPost): Promise<string | null> {
+  const { data, error } = await supabase.from('posts').select('*').eq('author_id', uid).order('created_at', { ascending: false }).limit(1)
+  if (error) throw new PostUnsure('글이 등록됐는지 확인하지 못했어요 · 연결을 확인하고 다시 눌러 주세요')
+  const last = data[0] && cleanPost(data[0])
+  return last && samePost(last, post) ? last.id : null
 }
 
 export function usePopularPosts() {
@@ -70,7 +99,7 @@ export function usePopularPosts() {
         .order('created_at', { ascending: false })
         .limit(3)
       if (error) throw error
-      return data as unknown as Post[]
+      return data.map(cleanPost)
     },
   })
 }
@@ -83,7 +112,7 @@ export function usePost(id: string | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase.from('posts').select(`*, ${AUTHOR}`).eq('id', id!).maybeSingle()
       if (error) throw error
-      return data as unknown as Post | null
+      return data && cleanPost(data)
     },
   })
 }

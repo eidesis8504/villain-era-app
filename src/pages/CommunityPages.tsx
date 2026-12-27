@@ -1,13 +1,27 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Check, Ellipsis, Heart, SquarePen } from 'lucide-react'
 import { badgeOf, displayName, useAuth, useMe } from '../app/auth'
 import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
+import { useLeaveGuard } from '../app/useLeaveGuard'
+import { useUrlState } from '../app/useUrlState'
 import { useToggleLike } from '../data/actions'
 import { setAdoptStatus, shareAnimal } from '../data/adopt'
 import { openDm } from '../data/chat'
-import { badgeColor, CATS, useComments, useLiked, usePost, usePosts, type MediaItem, type RecordAttach } from '../data/community'
+import {
+  badgeColor,
+  CATS,
+  createPost,
+  findSentPost,
+  PostUnsure,
+  useComments,
+  useLiked,
+  usePost,
+  usePosts,
+  type MediaItem,
+  type RecordAttach,
+} from '../data/community'
 import { useHealthLogs, useVetVisits } from '../data/health'
 import { useKeeper, useRefresh, type Keeper } from '../data/keeper'
 import {
@@ -28,6 +42,7 @@ import { fd, fw, nm } from '../lib/format'
 import { fmtDur, prepareImage, prepareVideo, removeFiles, upload, videoExt, type MediaDraft } from '../lib/media'
 import { buildConsult } from '../lib/health'
 import { thumbPath } from '../lib/photo'
+import { postFiles } from '../lib/post'
 import { resumePath } from '../lib/resume'
 import { errMsg, publicUrl, signedUrls, supabase } from '../lib/supabase'
 import { Chips, ErrorBox, Seg, Sheet, Sparkline, Spinner, Toggle } from '../ui/kit'
@@ -38,14 +53,30 @@ import { ContentMenu } from './ReportSheet'
 import { PostCard } from './shared'
 import { TierBadge } from './TierViews'
 
+// 화면을 떠난 뒤에 끝난 일이 지금 보고 있는 화면을 바꾸지 않게 한다
+function useAlive() {
+  const alive = useRef(false)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  return alive
+}
+
+const LIST_CATS: readonly string[] = ['전체', ...CATS]
+
 export function CommunityPage() {
   const nav = useNavigate()
-  const [cat, setCat] = useState('전체')
+  const [picked, setCat] = useUrlState<string>('cat', '전체')
+  const cat = LIST_CATS.includes(picked) ? picked : '전체'
   const q = usePosts(cat)
+  const posts = q.data?.pages.flat() ?? []
   return (
     <Screen title="커뮤니티" right={{ label: '글쓰기', icon: <SquarePen size={18} />, onClick: () => nav('/community/new'), test: 'write' }} wide>
       <div className="page" style={{ gap: 0 }}>
-        <Chips tabs items={['전체', ...CATS].map((c) => [c, c] as const)} value={cat} onChange={setCat} />
+        <Chips tabs label="분류" items={LIST_CATS.map((c) => [c, c] as const)} value={cat} onChange={setCat} />
         {cat === ADOPT_CAT && (
           <div className="welcome-card" data-test="adopt-notice" style={{ fontSize: 12, marginTop: 12 }}>
             <div>
@@ -53,9 +84,9 @@ export function CommunityPage() {
             </div>
           </div>
         )}
-        {q.isLoading && <Spinner center />}
-        {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
-        {q.data && !q.data.length && (
+        {q.isPending && <Spinner center />}
+        {q.error && !q.data && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
+        {q.data && !posts.length && (
           <div className="empty" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, paddingTop: 56 }}>
             <div style={{ fontSize: 17, fontWeight: 600, color: 'var(--ink)' }}>아직 글이 없어요</div>
             <div>사육 경험이나 궁금한 점을 첫 글로 남겨보세요</div>
@@ -65,10 +96,15 @@ export function CommunityPage() {
           </div>
         )}
         <div className="posts">
-          {(q.data ?? []).map((p) => (
+          {posts.map((p) => (
             <PostCard key={p.id} p={p} />
           ))}
         </div>
+        {q.hasNextPage && (
+          <button type="button" data-test="posts-more" className="btn btn-outline" style={{ marginTop: 14 }} onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>
+            {q.isFetchingNextPage ? '불러오는 중…' : q.isFetchNextPageError ? '불러오지 못했어요 · 다시 시도' : '더 보기'}
+          </button>
+        )}
       </div>
     </Screen>
   )
@@ -142,10 +178,14 @@ export function PostPage() {
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  // 채택은 되돌릴 수 없어 한 번 더 눌러야 한다 (물어보는 중인 댓글 ID)
+  const [adoptAsk, setAdoptAsk] = useState<string | null>(null)
+  const lock = useRef(false)
+  const alive = useAlive()
   const [menu, setMenu] = useState<null | { kind: 'post' | 'comment'; id: string; authorId: string; authorName: string; postId: string }>(null)
 
-  if (q.isLoading) return <Screen title="게시글" back="/community"><Spinner center /></Screen>
-  if (q.error) return <Screen title="게시글" back="/community"><ErrorBox error={q.error} onRetry={() => q.refetch()} /></Screen>
+  if (q.isPending) return <Screen title="게시글" back="/community"><Spinner center /></Screen>
+  if (q.error && q.data === undefined) return <Screen title="게시글" back="/community"><ErrorBox error={q.error} onRetry={() => q.refetch()} /></Screen>
   const p = q.data
   if (!p) return <Screen title="게시글" back="/community"><div className="empty">삭제됐거나 없는 글이에요</div></Screen>
 
@@ -153,21 +193,43 @@ export function PostPage() {
   const qa = p.cat === 'Q&A'
   const ad = p.attach?.kind === 'adopt' ? p.attach : null
   const list = comments.data ?? []
+  // 차단했거나 숨겨진 댓글은 목록에 없으므로, 받은 뒤에는 보이는 수를 쓴다
+  const nComments = comments.data ? list.length : p.comment_count
+  const files = postFiles(p)
+  const nFiles = p.media.length + (p.attach?.kind === 'health' ? p.attach.photos.length : 0)
   const badge = badgeOf(p.author)
 
   const send = async () => {
+    if (lock.current) return
     const t = comment.trim()
     if (!t) return ui.toast('내용을 입력해 주세요', 'warn')
+    lock.current = true
     setBusy(true)
     const { error } = await supabase.from('comments').insert({ post_id: p.id, body: t })
+    lock.current = false
     setBusy(false)
     if (error) return ui.toast(errMsg(error, '댓글을 등록하지 못했어요'), 'warn')
-    setComment('')
+    // 보내는 동안 이어 쓴 글은 지우지 않는다
+    setComment((s) => (s.trim() === t ? '' : s))
     await refresh('comments', 'post', 'posts')
   }
 
+  const delComment = async (cid: string) => {
+    const { error, count } = await supabase.from('comments').delete({ count: 'exact' }).eq('id', cid)
+    if (error) return ui.toast(errMsg(error, '댓글을 삭제하지 못했어요'), 'warn')
+    await refresh('comments', 'post', 'posts')
+    // 그 사이 채택됐으면 서버가 지우지 않는다
+    if (count === 0) return ui.toast('채택된 답변은 삭제할 수 없어요', 'warn')
+    ui.toast('댓글을 삭제했어요')
+  }
+
   const adopt = async (cid: string) => {
+    if (adoptAsk !== cid) return setAdoptAsk(cid)
+    if (lock.current) return
+    lock.current = true
     const { error } = await supabase.rpc('adopt_comment', { p_comment: cid })
+    lock.current = false
+    setAdoptAsk(null)
     if (error) return ui.toast(errMsg(error, '채택하지 못했어요'), 'warn')
     await refresh('comments', 'post', 'posts')
     ui.toast('답변을 채택했어요 · 채택은 변경할 수 없어요')
@@ -178,7 +240,8 @@ export function PostPage() {
     if (busy) return
     setBusy(true)
     try {
-      nav(`/chat/${await openDm(p.author_id, p.id)}`)
+      const room = await openDm(p.author_id, p.id)
+      if (alive.current) nav(`/chat/${room}`)
     } catch (e) {
       ui.toast(errMsg(e, '대화를 시작하지 못했어요'), 'warn')
     } finally {
@@ -197,14 +260,18 @@ export function PostPage() {
   }
 
   const del = async () => {
+    if (lock.current) return
+    lock.current = true
     setBusy(true)
-    await removeFiles('post-media', p.media.flatMap((m) => [m.path, m.thumb]))
+    // 글부터 지운다. 파일을 먼저 지우면 글 삭제가 실패했을 때 깨진 사진만 남는다
     const { error } = await supabase.from('posts').delete().eq('id', p.id)
+    if (!error) await removeFiles('post-media', files)
+    lock.current = false
     setBusy(false)
     if (error) return ui.toast(errMsg(error, '삭제하지 못했어요'), 'warn')
     await refresh('posts')
     ui.toast('게시물을 삭제했어요')
-    nav('/community', { replace: true })
+    if (alive.current) nav('/community', { replace: true })
   }
 
   return (
@@ -326,8 +393,10 @@ export function PostPage() {
         )}
 
         <h2 className="h-title" style={{ borderTop: '1px solid var(--line)', paddingTop: 20, marginBottom: -12 }}>
-          {qa ? '답변' : '댓글'} {p.comment_count}
+          {qa ? '답변' : '댓글'} {nComments}
         </h2>
+        {comments.isPending && <Spinner center />}
+        {comments.error && !comments.data && <ErrorBox error={comments.error} onRetry={() => comments.refetch()} />}
 
         {list.map((c) => {
           const cb = badgeOf(c.author)
@@ -347,7 +416,7 @@ export function PostPage() {
                     <Check size={14} /> 채택된 답변
                   </span>
                 )}
-                {c.author_id !== uid && (
+                {(c.author_id !== uid || !c.adopted) && (
                   <button
                     type="button"
                     aria-label="댓글 메뉴"
@@ -365,10 +434,11 @@ export function PostPage() {
                 <button
                   type="button"
                   onClick={() => adopt(c.id)}
+                  data-test="comment-adopt"
                   className="btn btn-outline btn-xs"
                   style={{ alignSelf: 'flex-start' }}
                 >
-                  이 답변 채택
+                  {adoptAsk === c.id ? '한 번 더 누르면 채택돼요 · 바꿀 수 없어요' : '이 답변 채택'}
                 </button>
               )}
             </div>
@@ -384,6 +454,7 @@ export function PostPage() {
             maxLength={2000}
             onChange={(e) => setComment(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && send()}
+            aria-label={qa ? '답변' : '댓글'}
             placeholder={qa ? '답변을 입력하세요' : '댓글을 입력하세요'}
           />
           <button
@@ -401,7 +472,8 @@ export function PostPage() {
         <ContentMenu
           target={menu}
           mine={menu.authorId === uid}
-          canDelete={false}
+          canDelete={menu.kind === 'comment' && menu.authorId === uid}
+          onDelete={() => delComment(menu.id)}
           onBlocked={menu.kind === 'post' ? () => nav('/community', { replace: true }) : undefined}
           onClose={() => setMenu(null)}
         />
@@ -410,7 +482,7 @@ export function PostPage() {
         <Sheet title="게시물 삭제" onClose={() => setConfirm(false)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ fontSize: 14, lineHeight: 1.6, color: 'var(--sub)', overflowWrap: 'anywhere' }}>
-              ‘{p.title}’ 글을 삭제할까요? 댓글 {p.comment_count}개{p.media.length ? `와 첨부한 사진·동영상 ${p.media.length}개` : ''}도 함께 지워지고 되돌릴 수 없어요.
+              ‘{p.title}’ 글을 삭제할까요? 댓글 {nComments}개{nFiles ? `와 첨부한 사진·동영상 ${nFiles}개` : ''}도 함께 지워지고 되돌릴 수 없어요.
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button type="button" className="btn btn-plain" style={{ flex: 1 }} onClick={() => setConfirm(false)}>
@@ -482,31 +554,43 @@ export function WritePage() {
   const [attType, setAttType] = useState<'weight' | 'clutch' | 'line' | 'health'>(init?.attach === 'health' ? 'health' : 'weight')
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState<string>('')
+  const lock = useRef(false)
+  const alive = useAlive()
+  // 보냈지만 저장됐는지 확인하지 못한 글. 다시 누르면 이것부터 찾아본다
+  const unsure = useRef<{ post: Parameters<typeof createPost>[1]; files: string[] } | null>(null)
   // 분양·홍보 글: 분양 카드 칸과 새 계정 제한 (서버도 같은 규칙으로 확인한다)
   const isAdopt = cat === ADOPT_CAT
   const [adopt, setAdopt] = useState<AdoptForm>(EMPTY_ADOPT_FORM)
   const [openedAt] = useState(() => Date.now())
   const gate = tradeGate(profile.created_at, k.animals.length, isAdmin, openedAt)
   const adoptErrs = isAdopt ? adoptErrors(adopt) : {}
+  const leave = useLeaveGuard(!!title.trim() || !!body.trim() || media.length > 0 || adopt !== EMPTY_ADOPT_FORM)
 
   const nImg = media.filter((m) => m.t === 'img').length
   const nVid = media.filter((m) => m.t === 'vid').length
   const healthSnap = (): RecordAttach | null => {
     const a = k.A(aid)
-    if (!a) return null
+    if (!a || !logsQ.data || !visitsQ.data) return null
     return {
       ...buildConsult({
         label: `${nm(a)} ${a.code}`,
         weights: k.ws(aid),
         feeds: k.fs(aid),
-        logs: (logsQ.data ?? []).filter((x) => x.animal_id === aid),
-        visits: (visitsQ.data ?? []).filter((x) => x.animal_id === aid),
+        logs: logsQ.data.filter((x) => x.animal_id === aid),
+        visits: visitsQ.data.filter((x) => x.animal_id === aid),
         today: today(),
       }),
       photos: [],
     }
   }
   const sn = att && aid ? (attType === 'health' ? healthSnap() : snap(k, aid, attType)) : null
+  // 기록을 다 받지 못했으면 '없음'이 아니라 그 까닭을 적는다
+  const health = attType === 'health' ? [logsQ, visitsQ] : []
+  const snWhy = k.error || health.some((q) => q.error && !q.data)
+    ? '기록을 불러오지 못했어요'
+    : k.loading || health.some((q) => q.isPending)
+      ? '기록을 불러오는 중이에요'
+      : ''
   // 상담 카드 화면에서 고른 증상 사진 (같은 개체일 때만)
   const healthPhotos = attType === 'health' && init?.animal === aid ? (init?.photos ?? []) : []
   const titleErr = tried && title.trim().length < 2
@@ -537,30 +621,54 @@ export function WritePage() {
   }
 
   const submit = async () => {
-    if (busy || mBusy) return
+    if (lock.current || mBusy) return
     if (title.trim().length < 2 || (!body.trim() && !media.length)) {
       setTried(true)
       return ui.toast('제목과 내용을 확인해 주세요', 'warn')
     }
+    if (isAdopt && (k.loading || k.error)) return ui.toast('개체를 불러온 뒤에 등록할 수 있어요', 'warn')
     if (isAdopt && !gate.ok) return ui.toast(tradeGateText(gate), 'warn')
     if (isAdopt && Object.keys(adoptErrs).length) {
       setTried(true)
       return ui.toast('분양·홍보 글의 칸을 확인해 주세요', 'warn')
     }
-    if (!isAdopt && att && !sn) return ui.toast('첨부할 기록이 없어요 — 다른 항목을 선택하세요', 'warn')
+    if (!isAdopt && att && !sn) return ui.toast(snWhy || '첨부할 기록이 없어요 · 다른 항목을 골라 주세요', 'warn')
+    lock.current = true
     const uploaded: string[] = []
     const folder = crypto.randomUUID()
+    // 올리는 중에 화면을 나갔으면 글을 올리지 않는다
+    const stopIfLeft = () => {
+      if (!alive.current) throw new Error('left')
+    }
+    const done = async (id: string) => {
+      media.forEach((m) => m.preview && URL.revokeObjectURL(m.preview))
+      await refresh('posts', 'shares')
+      ui.toast('게시글을 등록했어요')
+      if (!alive.current) return
+      leave.allow()
+      nav(`/community/${id}`, { replace: true })
+    }
     try {
+      if (unsure.current) {
+        setBusy('등록됐는지 확인 중…')
+        const sent = await findSentPost(uid, unsure.current.post)
+        if (sent) return await done(sent)
+        await removeFiles('post-media', unsure.current.files)
+        unsure.current = null
+        stopIfLeft()
+      }
       const items: MediaItem[] = []
       for (let i = 0; i < media.length; i++) {
         setBusy(`업로드 중… ${i + 1}/${media.length}`)
         const m = media[i]
         const path = await upload('post-media', uid, m.file, m.t === 'img' ? 'jpg' : videoExt(m.file), folder)
         uploaded.push(path)
+        stopIfLeft()
         let thumb: string | undefined
         if (m.thumb.size) {
           thumb = await upload('post-media', uid, m.thumb, 'jpg', folder)
           uploaded.push(thumb)
+          stopIfLeft()
         }
         items.push({ t: m.t, path, thumb, dur: m.dur })
       }
@@ -575,6 +683,7 @@ export function WritePage() {
           const path = await upload('post-media', uid, blob, 'jpg', folder)
           uploaded.push(path)
           copied.push(path)
+          stopIfLeft()
         }
         attach = { ...sn, photos: copied }
       }
@@ -584,28 +693,29 @@ export function WritePage() {
         const token = adopt.animalId ? await shareAnimal(adopt.animalId) : null
         attach = adoptPayload(adopt, token)
       }
+      stopIfLeft()
       setBusy('등록 중…')
-      const { data, error } = await supabase
-        .from('posts')
-        .insert({ cat, title: title.trim(), body: body.trim(), attach, media: items })
-        .select('id')
-        .single()
-      if (error) throw error
-      media.forEach((m) => m.preview && URL.revokeObjectURL(m.preview))
-      await refresh('posts', 'shares')
-      ui.toast('게시글을 등록했어요')
-      nav(`/community/${data.id}`, { replace: true })
+      const post = { cat, title: title.trim(), body: body.trim(), attach, media: items }
+      const id = await createPost(uid, post).catch((e: unknown) => {
+        // 저장됐을 수도 있는 글의 파일은 지우지 않는다
+        if (e instanceof PostUnsure) unsure.current = { post, files: uploaded.splice(0) }
+        throw e
+      })
+      uploaded.length = 0
+      await done(id)
     } catch (e) {
       await removeFiles('post-media', uploaded)
       setBusy('')
-      ui.toast(errMsg(e, '게시글을 등록하지 못했어요 — 네트워크를 확인해 주세요'), 'warn')
+      if (alive.current) ui.toast(errMsg(e, '게시글을 등록하지 못했어요 · 네트워크를 확인해 주세요'), 'warn')
+    } finally {
+      lock.current = false
     }
   }
 
   return (
     <Screen title="글쓰기" back="/community">
       <div style={{ padding: '8px 18px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <Seg items={CATS.map((c) => [c, c] as const)} value={cat} onChange={setCat} />
+        <Seg label="분류" items={CATS.map((c) => [c, c] as const)} value={cat} onChange={setCat} />
         {cat === 'Q&A' && <div className="hint" style={{ marginTop: -6 }}>Q&amp;A 글은 받은 답변 중 하나를 채택할 수 있어요</div>}
         <div>
           <input
@@ -614,6 +724,8 @@ export function WritePage() {
             value={title}
             maxLength={120}
             onChange={(e) => setTitle(e.target.value)}
+            aria-label="제목"
+            aria-invalid={titleErr}
             placeholder="제목 (2자 이상)"
           />
           {titleErr && (
@@ -629,6 +741,8 @@ export function WritePage() {
             value={body}
             maxLength={5000}
             onChange={(e) => setBody(e.target.value)}
+            aria-label="내용"
+            aria-invalid={bodyErr}
             placeholder={isAdopt ? '개체 소개, 분양 조건, 전달 방법 등을 적어 주세요' : '사육 경험이나 궁금한 점을 적어주세요'}
           />
           {bodyErr && (
@@ -656,11 +770,11 @@ export function WritePage() {
                 )}
                 <button
                   type="button"
-                  aria-label="삭제"
+                  aria-label={m.t === 'vid' ? '동영상 빼기' : '사진 빼기'}
                   onClick={() => setMedia((s) => s.filter((_, j) => j !== i))}
-                  style={{ position: 'absolute', top: 3, right: 3, width: 28, height: 28, borderRadius: 10, background: 'rgba(22,24,29,.75)', color: '#fff', fontSize: 16, lineHeight: '28px' }}
+                  style={{ position: 'absolute', top: 0, right: 0, width: 44, height: 44, padding: 3, display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start' }}
                 >
-                  ×
+                  <span style={{ width: 28, height: 28, borderRadius: 10, background: 'rgba(22,24,29,.75)', color: '#fff', fontSize: 16, lineHeight: '28px', textAlign: 'center' }}>×</span>
                 </button>
               </div>
             ))}
@@ -684,12 +798,14 @@ export function WritePage() {
           </div>
         </div>
 
-        {isAdopt && !gate.ok && (
+        {isAdopt && k.error && <ErrorBox error={k.error} onRetry={k.retry} />}
+        {isAdopt && k.loading && <Spinner center />}
+        {isAdopt && !k.loading && !k.error && !gate.ok && (
           <div className="welcome-card warn" data-test="adopt-gate">
             {tradeGateText(gate)}
           </div>
         )}
-        {isAdopt && gate.ok && (
+        {isAdopt && !k.loading && !k.error && gate.ok && (
           <AdoptFields f={adopt} set={(patch) => setAdopt((s) => ({ ...s, ...patch }))} animals={k.owned} errors={tried ? adoptErrs : {}} />
         )}
 
@@ -707,7 +823,7 @@ export function WritePage() {
           </div>
           {att && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <select className="input" value={aid} onChange={(e) => setAid(e.target.value)}>
+              <select className="input" aria-label="첨부할 개체" value={aid} onChange={(e) => setAid(e.target.value)}>
                 <option value="">개체 선택</option>
                 {k.owned.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -716,6 +832,7 @@ export function WritePage() {
                 ))}
               </select>
               <Seg
+                label="첨부할 기록"
                 height={34}
                 items={[
                   ['weight', '체중'],
@@ -727,7 +844,7 @@ export function WritePage() {
                 onChange={setAttType}
               />
               <div style={{ fontSize: 12, fontWeight: 600, color: sn ? 'var(--blue)' : 'var(--warn)' }}>
-                {!aid ? '첨부할 개체를 선택해 주세요' : sn ? `첨부됨 · ${sn.label} ${{ weight: '체중 기록', clutch: '산란 기록', line: '혈통 정보', health: '상담 카드' }[sn.kind]}${healthPhotos.length ? ` · 증상 사진 ${healthPhotos.length}장` : ''}` : '이 개체에는 해당 기록이 없어요'}
+                {!aid && !snWhy ? '첨부할 개체를 선택해 주세요' : sn ? `첨부됨 · ${sn.label} ${{ weight: '체중 기록', clutch: '산란 기록', line: '혈통 정보', health: '상담 카드' }[sn.kind]}${healthPhotos.length ? ` · 증상 사진 ${healthPhotos.length}장` : ''}` : snWhy || '이 개체에는 해당 기록이 없어요'}
               </div>
             </div>
           )}
@@ -737,6 +854,7 @@ export function WritePage() {
           {busy || (mBusy ? '파일 처리 중…' : '등록')}
         </button>
       </div>
+      {leave.sheet}
     </Screen>
   )
 }

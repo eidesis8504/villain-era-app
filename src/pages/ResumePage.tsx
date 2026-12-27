@@ -2,8 +2,8 @@
 // 분양자가 링크를 끄면 더 이상 보이지 않는다.
 import { Link, useNavigate, useParams } from 'react-router'
 import { ChevronLeft } from 'lucide-react'
+import { useToday } from '../app/useToday'
 import { useResume } from '../data/adopt'
-import { today } from '../lib/date'
 import { thumbPath } from '../lib/photo'
 import { cleanToken } from '../lib/resume'
 import { publicUrl } from '../lib/supabase'
@@ -13,6 +13,7 @@ import { ResumeView } from './ResumeView'
 export default function ResumePage() {
   const token = cleanToken(useParams().token)
   const q = useResume(token)
+  const T = useToday()
   const gone = !token || (q.isSuccess && !q.data)
   // 앱 안의 글에서 들어온 사람이 돌아갈 수 있게 (홈 화면 앱에는 브라우저의 뒤로 버튼이 없다)
   const nav = useNavigate()
@@ -36,7 +37,7 @@ export default function ResumePage() {
             <div style={{ fontSize: 15, fontWeight: 600 }}>꺼졌거나 없는 이력서예요</div>
             <div className="hint">분양자가 링크를 껐거나 주소가 잘못됐을 수 있어요. 분양자에게 새 링크를 받아 주세요.</div>
           </div>
-        ) : q.error ? (
+        ) : q.error && !q.data ? (
           <div className="empty-card">
             <div style={{ fontSize: 15, fontWeight: 600 }}>이력서를 불러오지 못했어요</div>
             <div className="hint">네트워크 연결을 확인해 주세요</div>
@@ -47,7 +48,7 @@ export default function ResumePage() {
         ) : !q.data ? (
           <Spinner center />
         ) : (
-          <ResumeView r={q.data} today={today()} photoUrl={publicUrl('animal-photos', thumbPath(q.data.animal.photo_path))} />
+          <ResumeView r={q.data} today={T} photoUrl={publicUrl('animal-photos', thumbPath(q.data.animal.photo_path))} />
         )}
         <div className="resume-cta">
           <div>

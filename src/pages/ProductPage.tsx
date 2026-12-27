@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router'
 import { Screen } from '../app/Screen'
 import { useKeeper } from '../data/keeper'
 import { getFoodPreset, productOf, setFoodPreset } from '../lib/products'
+import { ErrorBox } from '../ui/kit'
 import { ProductInfo } from './ProductInfo'
 
 export default function ProductPage() {
@@ -37,7 +38,8 @@ export default function ProductPage() {
     <Screen title="와구와구" back="/">
       <div className="page">
         <ProductInfo p={p} />
-        <div className="card card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {k.error && <ErrorBox error={k.error} onRetry={k.retry} />}
+        <div className="card card-pad" style={{ display: k.error ? 'none' : 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ fontSize: 15, fontWeight: 600 }}>이 사료로 급여 기록</div>
           <div className="hint" style={{ fontSize: 13 }}>
             {mine
@@ -45,7 +47,7 @@ export default function ProductPage() {
               : '버튼을 누르면 이 기기가 내 사료로 기억해서, 급여 기록의 먹이에 먼저 골라져요'}
           </div>
           <button type="button" data-test="product-start" className="btn btn-primary" onClick={go} disabled={k.loading}>
-            {has ? '이 사료로 급여 기록하기' : '개체 등록하고 급여 기록 시작'}
+            {k.loading ? '불러오는 중…' : has ? '이 사료로 급여 기록하기' : '개체 등록하고 급여 기록 시작'}
           </button>
         </div>
       </div>

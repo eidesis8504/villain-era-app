@@ -10,6 +10,7 @@ import {
   productSlugFromPath,
   setFoodPreset,
 } from './products'
+import type { Feeding } from './feeding'
 import { SPECIES } from './species'
 
 const SIG = '와구와구 Signature'
@@ -127,14 +128,53 @@ describe('presetFor (그 종에 쓸 수 있는 내 사료)', () => {
 })
 
 describe('bulkDefaultFood (한꺼번에 기록의 기본 먹이)', () => {
-  it('사육 중인 개체가 모두 제품 대상 종이면 내 사료를 골라 둔다', () => {
-    expect(bulkDefaultFood(['크레스티드게코', '리키에너스'], SIG)).toBe(SIG)
+  const G1 = { id: 'g1', species: '크레스티드게코' }
+  const G2 = { id: 'g2', species: '크레스티드게코' }
+  const R1 = { id: 'r1', species: '리키에너스' }
+  const T1 = { id: 't1', species: '테구' }
+  const none = new Set<string>()
+  // useFeedings가 주는 순서(날짜, id)대로
+  const list = (...r: [string, string][]): Feeding[] =>
+    r.map(([animal_id, food], i) => ({ id: i + 1, animal_id, fed_on: `2026-12-0${i + 1}`, result: 'ate', food, amount: '', note: '' }))
+
+  it('고르기 전에는 사육 중인 개체에게 마지막으로 적은 먹이', () => {
+    expect(bulkDefaultFood([G1, T1], none, list(['g1', '슈퍼푸드'], ['t1', '육류']), '')).toBe('육류')
   })
-  it('대상이 아닌 종이 섞여 있으면 골라 두지 않는다', () => {
-    expect(bulkDefaultFood(['크레스티드게코', '테구'], SIG)).toBe('')
+  it('같은 종끼리는 누구를 골라도 그 종에게 마지막으로 적은 먹이', () => {
+    expect(bulkDefaultFood([G1, G2], new Set(['g1']), list(['g1', '귀뚜라미'], ['g2', '슈퍼푸드']), '')).toBe('슈퍼푸드')
   })
-  it('개체가 없으면 골라 두지 않는다', () => {
-    expect(bulkDefaultFood([], SIG)).toBe('')
+  it('종이 다르면 고른 종이 먹은 먹이', () => {
+    const l = list(['g1', '슈퍼푸드'], ['t1', '육류'])
+    expect(bulkDefaultFood([G1, T1], new Set(['g1']), l, '')).toBe('슈퍼푸드')
+    expect(bulkDefaultFood([G1, T1], new Set(['t1']), l, '')).toBe('육류')
+  })
+  it('고른 종마다 먹이가 다르면 정하지 않는다', () => {
+    expect(bulkDefaultFood([G1, T1], new Set(['g1', 't1']), list(['g1', '슈퍼푸드'], ['t1', '육류']), '')).toBeNull()
+    expect(bulkDefaultFood([G1, T1], new Set(['g1', 't1']), list(['g1', '슈퍼푸드']), '')).toBeNull()
+  })
+  it('종이 달라도 마지막 먹이가 같으면 적어 둔다', () => {
+    expect(bulkDefaultFood([G1, T1], new Set(['g1', 't1']), list(['g1', '귀뚜라미'], ['t1', '귀뚜라미']), '')).toBe('귀뚜라미')
+  })
+  it('고른 종에 적은 먹이가 없으면 다른 종의 먹이를 적지 않는다', () => {
+    expect(bulkDefaultFood([G1, T1], new Set(['t1']), list(['g1', '슈퍼푸드']), '')).toBe('')
+  })
+  it('먹이를 비워 둔 기록은 건너뛴다', () => {
+    expect(bulkDefaultFood([G1], none, list(['g1', '귀뚜라미'], ['g1', '']), '')).toBe('귀뚜라미')
+  })
+  it('사육 중이 아닌 개체의 기록은 보지 않는다', () => {
+    expect(bulkDefaultFood([G1], none, list(['g1', '귀뚜라미'], ['sold', '슈퍼푸드']), '')).toBe('귀뚜라미')
+  })
+  it('적은 먹이가 내 사료보다 먼저다', () => {
+    expect(bulkDefaultFood([G1], none, list(['g1', '귀뚜라미']), SIG)).toBe('귀뚜라미')
+  })
+  it('적은 먹이가 없으면 제품 대상 종에게만 내 사료를 적어 둔다', () => {
+    expect(bulkDefaultFood([G1, R1], none, [], SIG)).toBe(SIG)
+    expect(bulkDefaultFood([G1, T1], none, [], SIG)).toBeNull()
+    expect(bulkDefaultFood([G1, T1], new Set(['g1']), [], SIG)).toBe(SIG)
+    expect(bulkDefaultFood([G1, T1], new Set(['t1']), [], SIG)).toBe('')
+  })
+  it('개체가 없으면 빈 값', () => {
+    expect(bulkDefaultFood([], none, [], SIG)).toBe('')
   })
 })
 

@@ -2,6 +2,9 @@
 // 문구는 표기사항(후면 표기사항 v2 · 시제품)을 그대로 옮긴 것이다. 판매용 표기사항이 확정되면 여기만 고친다.
 // 새 제품을 더하면 scripts/make-product-qr.mjs의 목록에도 더한다.
 
+import type { Feeding } from './feeding'
+import { spOf } from './species'
+
 export type Product = {
   slug: string
   name: string
@@ -98,9 +101,24 @@ export function presetFor(species: string, preset: string): string {
 // 급여 기록의 기본 먹이: 그 개체가 먹던 먹이가 먼저, 없으면 내 사료
 export const defaultFood = (last: string, preset: string) => last || preset
 
-// 한꺼번에 기록의 기본 먹이: 사육 중인 개체가 모두 급여 대상 종일 때만 내 사료를 적어 둔다
-export function bulkDefaultFood(ownedSpecies: string[], preset: string): string {
-  return ownedSpecies.length > 0 && ownedSpecies.every((s) => presetFor(s, preset)) ? preset : ''
+// 한꺼번에 기록의 기본 먹이. 칸 하나로 여러 마리를 적으므로, 고른 종마다 기본 먹이를 찾아 모두 같을 때만 적어 두고 다르면 null(비워 둔다).
+// 테구의 먹이가 게코 기록에 들어가면 다음 기본값과 분양 이력서까지 틀어지기 때문이다.
+// 고르기 전에는 사육 중인 개체에게 마지막으로 적은 먹이를 보여 준다. list는 날짜순
+export function bulkDefaultFood(
+  owned: { id: string; species: string }[],
+  sel: ReadonlySet<string>,
+  list: Feeding[],
+  preset: string,
+): string | null {
+  const last = (xs: { id: string }[]) => {
+    const ids = new Set(xs.map((x) => x.id))
+    return list.findLast((r) => r.food && ids.has(r.animal_id))?.food ?? ''
+  }
+  const latest = last(owned)
+  if (!sel.size && latest) return latest
+  const kinds = new Set(owned.filter((x) => !sel.size || sel.has(x.id)).map(spOf))
+  const foods = new Set([...kinds].map((sp) => defaultFood(last(owned.filter((x) => spOf(x) === sp)), presetFor(sp, preset))))
+  return foods.size > 1 ? null : ([...foods][0] ?? '')
 }
 
 // 새 개체를 등록한 뒤 갈 곳: 첫 개체이고 내 사료가 있으면 급여 기록을 바로 연다

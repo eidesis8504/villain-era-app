@@ -6,10 +6,9 @@ import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
 import { useKeeper, useRefresh, type Animal } from '../data/keeper'
 import { today } from '../lib/date'
-import { bulkLastFood, FEED_RESULT_LABEL, FEED_RESULTS, REFUSE_ALERT, type Feeding, type FeedResult } from '../lib/feeding'
+import { FEED_RESULT_LABEL, FEED_RESULTS, REFUSE_ALERT, type Feeding, type FeedResult } from '../lib/feeding'
 import { nm, sexMark } from '../lib/format'
-import { bulkDefaultFood, defaultFood, getFoodPreset } from '../lib/products'
-import { spOf } from '../lib/species'
+import { bulkDefaultFood, getFoodPreset } from '../lib/products'
 import { errMsg, supabase } from '../lib/supabase'
 import { ErrorBox, Field, Seg, Spinner } from '../ui/kit'
 import { FeedingSheet } from './FeedingSheet'
@@ -93,12 +92,12 @@ export function FeedingBulkPage() {
   const refresh = useRefresh()
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [result, setResult] = useState<FeedResult>('ate')
-  // 먹이 칸: 마지막으로 적은 먹이를 미리 적어 두고, 없으면 내 사료(제품 QR로 기억한 먹이. 사육 중인 개체가 모두 급여 대상 종일 때만).
-  // 제품 화면에서 사료를 고르고 왔거나 직접 적으면 그 값을 쓴다
+  // 먹이 칸: 제품 화면에서 사료를 고르고 왔거나 직접 적으면 그 값, 아니면 기본 먹이(null이면 고른 종마다 달라 비워 둔 것)
   const [preset] = useState(() => getFoodPreset())
   const loc = useLocation()
   const [picked, setFood] = useState<string | null>((loc.state as { food?: string } | null)?.food ?? null)
-  const food = picked ?? defaultFood(bulkLastFood(k.owned, sel, k.feedings), bulkDefaultFood(k.owned.map(spOf), preset))
+  const auto = bulkDefaultFood(k.owned, sel, k.feedings, preset)
+  const food = picked ?? auto ?? ''
   const [busy, setBusy] = useState(false)
   const saving = useRef(false)
   // 확인이 필요한 개체(주기 초과·연속 거부)를 위로
@@ -197,7 +196,7 @@ export function FeedingBulkPage() {
             <Seg label="오늘 결과" items={FEED_RESULTS.map((r) => [r, FEED_RESULT_LABEL[r]] as const)} value={result} onChange={setResult} />
           </Field>
           <Field label="먹이 · 선택">
-            <input className="input" data-test="bulk-food" value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder="예: 슈퍼푸드(CGD), 귀뚜라미, 육류" />
+            <input className="input" data-test="bulk-food" value={food} maxLength={30} onChange={(e) => setFood(e.target.value)} placeholder={sel.size && auto === null ? '종마다 먹이가 달라 비워 뒀어요' : '예: 슈퍼푸드(CGD), 귀뚜라미, 육류'} />
           </Field>
         </div>
         <section className="sec">

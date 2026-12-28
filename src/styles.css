@@ -1680,6 +1680,8 @@ select.input {
   border-radius: var(--r-m);
   text-align: center;
   max-width: 520px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   animation: toast-in 0.24s var(--ease);
 }
 @keyframes toast-in {

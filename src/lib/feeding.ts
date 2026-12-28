@@ -1,6 +1,5 @@
 // 급여 기록 요약: 마지막 급여, 지난 일수, 연속 거부, 주기 초과 여부
 import { gap } from './date'
-import { spOf } from './species'
 
 export type FeedResult = 'ate' | 'partial' | 'refused' | 'unknown'
 export const FEED_RESULTS: readonly FeedResult[] = ['ate', 'partial', 'refused', 'unknown']
@@ -40,14 +39,6 @@ export function feedSummary(list: Feeding[], everyDays: number | null, today: st
   }
   const daysSince = gap(last.fed_on, today)
   return { last, daysSince, refuseStreak, overdue: everyDays != null && daysSince > everyDays }
-}
-
-// 한꺼번에 기록에 미리 적어 둘 먹이: 고른 개체(고르기 전에는 사육 중인 모두)와 같은 종에게 마지막으로 적은 먹이.
-// 칸 하나로 여러 마리를 적으므로, 다른 종이 먹은 먹이가 들어가지 않게 종을 가린다. list는 날짜순
-export function bulkLastFood(owned: { id: string; species: string }[], sel: ReadonlySet<string>, list: Feeding[]): string {
-  const kinds = new Set(owned.filter((x) => !sel.size || sel.has(x.id)).map(spOf))
-  const ids = new Set(owned.filter((x) => kinds.has(spOf(x))).map((x) => x.id))
-  return list.findLast((r) => r.food && ids.has(r.animal_id))?.food ?? ''
 }
 
 // 거부 알림 기준 (서버 트리거와 같은 값)

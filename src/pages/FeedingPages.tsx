@@ -6,9 +6,9 @@ import { Screen } from '../app/Screen'
 import { useUI } from '../app/ui'
 import { useKeeper, useRefresh, type Animal } from '../data/keeper'
 import { today } from '../lib/date'
-import { FEED_RESULT_LABEL, FEED_RESULTS, REFUSE_ALERT, type Feeding, type FeedResult } from '../lib/feeding'
+import { bulkLastFood, FEED_RESULT_LABEL, FEED_RESULTS, REFUSE_ALERT, type Feeding, type FeedResult } from '../lib/feeding'
 import { nm, sexMark } from '../lib/format'
-import { bulkDefaultFood, getFoodPreset } from '../lib/products'
+import { bulkDefaultFood, defaultFood, getFoodPreset } from '../lib/products'
 import { spOf } from '../lib/species'
 import { errMsg, supabase } from '../lib/supabase'
 import { ErrorBox, Field, Seg, Spinner } from '../ui/kit'
@@ -93,12 +93,12 @@ export function FeedingBulkPage() {
   const refresh = useRefresh()
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [result, setResult] = useState<FeedResult>('ate')
-  // 내 사료(제품 QR로 기억한 먹이): 사육 중인 개체가 모두 급여 대상 종이면 먼저 적어 둔다.
+  // 먹이 칸: 마지막으로 적은 먹이를 미리 적어 두고, 없으면 내 사료(제품 QR로 기억한 먹이. 사육 중인 개체가 모두 급여 대상 종일 때만).
   // 제품 화면에서 사료를 고르고 왔거나 직접 적으면 그 값을 쓴다
   const [preset] = useState(() => getFoodPreset())
   const loc = useLocation()
   const [picked, setFood] = useState<string | null>((loc.state as { food?: string } | null)?.food ?? null)
-  const food = picked ?? bulkDefaultFood(k.owned.map(spOf), preset)
+  const food = picked ?? defaultFood(bulkLastFood(k.owned, sel, k.feedings), bulkDefaultFood(k.owned.map(spOf), preset))
   const [busy, setBusy] = useState(false)
   const saving = useRef(false)
   // 확인이 필요한 개체(주기 초과·연속 거부)를 위로
@@ -136,7 +136,7 @@ export function FeedingBulkPage() {
     else {
       setSel(new Set())
       await refresh('feedings', 'notifications')
-      ui.toast(`${rows.length}마리 급여 기록 · ${FEED_RESULT_LABEL[result]}`)
+      ui.toast(`${rows.length}마리 급여 기록 · ${FEED_RESULT_LABEL[result]}${rows[0].food ? ' · ' + rows[0].food : ''}`)
     }
     // 목록을 다시 받을 때까지 버튼을 막아, 한 번 더 눌러 두 번 저장되지 않게 한다
     saving.current = false

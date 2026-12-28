@@ -166,6 +166,7 @@ describe('bulkDefaultFood (한꺼번에 기록의 기본 먹이)', () => {
   })
   it('적은 먹이가 내 사료보다 먼저다', () => {
     expect(bulkDefaultFood([G1], none, list(['g1', '귀뚜라미']), SIG)).toBe('귀뚜라미')
+    expect(bulkDefaultFood([G1], new Set(['g1']), list(['g1', '귀뚜라미']), SIG)).toBe('귀뚜라미')
   })
   it('적은 먹이가 없으면 제품 대상 종에게만 내 사료를 적어 둔다', () => {
     expect(bulkDefaultFood([G1, R1], none, [], SIG)).toBe(SIG)

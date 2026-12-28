@@ -12,6 +12,8 @@ const IPHONE_NAVER =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 NAVER(inapp; search; 2000; 12.13.2; 15PRO)'
 const IPHONE_CHROME =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/138.0.7204.119 Mobile/15E148 Safari/604.1'
+const IPAD_WEBVIEW =
+  'Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
 const MAC_SAFARI_OR_IPAD =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15'
 const MAC_CHROME =
@@ -63,15 +65,16 @@ describe('isBot', () => {
   // touchCallout: 아이폰·아이패드 엔진에만 있는 CSS 속성(-webkit-touch-callout)을 아는 브라우저인지
   const bot = (userAgent: string, touchCallout: boolean, webdriver = false) => {
     vi.stubGlobal('navigator', { userAgent, webdriver })
-    vi.stubGlobal('CSS', { supports: (p: string) => p === '-webkit-touch-callout' && touchCallout })
+    vi.stubGlobal('CSS', { supports: (p: string, v: string) => p === '-webkit-touch-callout' && v === 'none' && touchCallout })
     return isBot()
   }
   it('아이폰이라고 하면서 아이폰 엔진이 아니면 뺀다 (앱을 새로 올린 직후 찾아오는 자동 브라우저)', () => {
     expect(bot(IPHONE_CHROME, false)).toBe(true)
     expect(bot(IPHONE_SAFARI, false)).toBe(true)
+    expect(bot(IPAD_WEBVIEW, false)).toBe(true)
   })
-  it('진짜 아이폰은 사파리·크롬·앱 안 브라우저 모두 센다', () => {
-    for (const ua of [IPHONE_SAFARI, IPHONE_CHROME, IPHONE_INSTAGRAM, IPHONE_NAVER, IPHONE_FACEBOOK]) expect(bot(ua, true)).toBe(false)
+  it('진짜 아이폰·아이패드는 사파리·크롬·앱 안 브라우저 모두 센다', () => {
+    for (const ua of [IPHONE_SAFARI, IPHONE_CHROME, IPHONE_INSTAGRAM, IPHONE_NAVER, IPHONE_FACEBOOK, IPAD_WEBVIEW]) expect(bot(ua, true)).toBe(false)
   })
   it('컴퓨터·안드로이드는 그 속성을 몰라도 센다', () => {
     for (const ua of [MAC_SAFARI_OR_IPAD, MAC_CHROME, ANDROID_CHROME, ANDROID_KAKAOTALK]) expect(bot(ua, false)).toBe(false)

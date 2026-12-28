@@ -48,4 +48,6 @@ export function currentEnv(): Env {
 
 // 검색엔진·링크 미리보기·자동화 브라우저 (방문 집계에서 뺀다)
 const BOT_UA = /bot\b|crawl|spider|slurp|HeadlessChrome|Lighthouse|facebookexternalhit|kakaotalk-scrap|Yeti|Daumoa/i
-export const isBot = () => BOT_UA.test(navigator.userAgent) || navigator.webdriver === true
+// 아이폰 브라우저는 모두 애플 엔진이라 -webkit-touch-callout을 안다. 아이폰이라면서 모르면 아이폰인 척하는 자동 브라우저다 (앱을 새로 올린 직후 찾아온다)
+const fakeIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !CSS.supports('-webkit-touch-callout', 'none')
+export const isBot = () => BOT_UA.test(navigator.userAgent) || navigator.webdriver === true || fakeIphone()

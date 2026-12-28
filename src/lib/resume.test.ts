@@ -70,9 +70,20 @@ describe('resumeFeeding', () => {
       days: 3,
       ate: 2,
       refused: 1,
-      foods: ['와구와구 Signature', '귀뚜라미'],
+      foods: ['와구와구 Signature'],
       lastDay: '2026-11-20',
     })
+  })
+  it('거부한 먹이는 주로 먹은 먹이로 세지 않고, 확인 못함은 센다', () => {
+    const fs = [
+      f('2026-11-10', 'refused', '귀뚜라미'),
+      f('2026-11-12', 'refused', '귀뚜라미'),
+      f('2026-11-14', 'refused', '귀뚜라미'),
+      f('2026-11-15', 'ate', '귀뚜라미'),
+      f('2026-11-16', 'unknown', '슈퍼푸드'),
+      f('2026-11-18', 'unknown', '슈퍼푸드'),
+    ]
+    expect(resumeFeeding(fs, T).foods).toEqual(['슈퍼푸드', '귀뚜라미'])
   })
   it('30일 경계: 29일 전은 넣고 30일 전은 뺀다', () => {
     expect(resumeFeeding([f('2026-10-29', 'ate', 'a')], T).ate).toBe(1)

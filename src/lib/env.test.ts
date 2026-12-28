@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { detectEnv } from './env'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { detectEnv, isBot } from './env'
 
 // 실제 기기에서 수집되는 형태의 User-Agent
 const IPHONE_SAFARI =
@@ -55,5 +55,29 @@ describe('detectEnv', () => {
   })
   it('알 수 없는 앱의 웹뷰는 other로 본다', () => {
     expect(detectEnv(ANDROID_UNKNOWN_WEBVIEW, false).inapp).toBe('other')
+  })
+})
+
+describe('isBot', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  // touchCallout: 아이폰·아이패드 엔진에만 있는 CSS 속성(-webkit-touch-callout)을 아는 브라우저인지
+  const bot = (userAgent: string, touchCallout: boolean, webdriver = false) => {
+    vi.stubGlobal('navigator', { userAgent, webdriver })
+    vi.stubGlobal('CSS', { supports: (p: string) => p === '-webkit-touch-callout' && touchCallout })
+    return isBot()
+  }
+  it('아이폰이라고 하면서 아이폰 엔진이 아니면 뺀다 (앱을 새로 올린 직후 찾아오는 자동 브라우저)', () => {
+    expect(bot(IPHONE_CHROME, false)).toBe(true)
+    expect(bot(IPHONE_SAFARI, false)).toBe(true)
+  })
+  it('진짜 아이폰은 사파리·크롬·앱 안 브라우저 모두 센다', () => {
+    for (const ua of [IPHONE_SAFARI, IPHONE_CHROME, IPHONE_INSTAGRAM, IPHONE_NAVER, IPHONE_FACEBOOK]) expect(bot(ua, true)).toBe(false)
+  })
+  it('컴퓨터·안드로이드는 그 속성을 몰라도 센다', () => {
+    for (const ua of [MAC_SAFARI_OR_IPAD, MAC_CHROME, ANDROID_CHROME, ANDROID_KAKAOTALK]) expect(bot(ua, false)).toBe(false)
+  })
+  it('스스로 밝힌 봇과 자동 조종 브라우저는 전처럼 뺀다', () => {
+    expect(bot('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', false)).toBe(true)
+    expect(bot(MAC_CHROME, false, true)).toBe(true)
   })
 })

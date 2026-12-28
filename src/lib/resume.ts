@@ -42,11 +42,11 @@ export function resumeWeight(ws: Resume['weights'], total?: number, first?: Resu
   }
 }
 
-// 급여 요약(오늘 포함 최근 30일): 기록한 날 수, 먹음(일부 포함)·거부 횟수, 많이 기록된 먹이 3개
+// 급여 요약(오늘 포함 최근 30일): 기록한 날 수, 먹음(일부 포함)·거부 횟수, 주로 먹은 먹이 3개(거부한 기록의 먹이는 빼고 많이 적힌 순)
 export function resumeFeeding(fs: Resume['feedings'], today: string) {
   const recent = fs.filter((x) => gap(x.d, today) <= 29)
   const count = new Map<string, number>()
-  for (const x of recent) if (x.f) count.set(x.f, (count.get(x.f) ?? 0) + 1)
+  for (const x of recent) if (x.f && x.r !== 'refused') count.set(x.f, (count.get(x.f) ?? 0) + 1)
   return {
     days: new Set(recent.map((x) => x.d)).size,
     ate: recent.filter((x) => x.r === 'ate' || x.r === 'partial').length,
